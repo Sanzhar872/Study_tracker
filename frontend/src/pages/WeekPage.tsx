@@ -9,14 +9,7 @@ import WeekView from "../components/WeekView";
 import AddEntryModal from "../components/AddEntryModal";
 import HoursChart from "../components/HoursChart";
 import StudyTimer from "../components/StudyTimer";
-import {
-  IconAward,
-  IconBook,
-  IconClock,
-  IconFlame,
-  IconPlus,
-  IconSpark,
-} from "../components/Icons";
+import { IconBook, IconPlus } from "../components/Icons";
 
 interface Props {
   onGoToManage: () => void;
@@ -175,7 +168,7 @@ export default function WeekPage({ onGoToManage }: Props) {
           <div className="kpi-head">
             <span className="kpi-label">За эту неделю</span>
             <span className="kpi-icon kpi-icon--indigo" aria-hidden="true">
-              <IconClock size={16} />
+              📚
             </span>
           </div>
           <div className="kpi-value">
@@ -192,7 +185,7 @@ export default function WeekPage({ onGoToManage }: Props) {
           <div className="kpi-head">
             <span className="kpi-label">Сегодня</span>
             <span className="kpi-icon kpi-icon--emerald" aria-hidden="true">
-              <IconSpark size={16} />
+              ✨
             </span>
           </div>
           <div className="kpi-value">
@@ -207,7 +200,7 @@ export default function WeekPage({ onGoToManage }: Props) {
           <div className="kpi-head">
             <span className="kpi-label">Активных дней</span>
             <span className="kpi-icon kpi-icon--amber" aria-hidden="true">
-              <IconFlame size={16} />
+              🔥
             </span>
           </div>
           <div className="kpi-value">
@@ -235,7 +228,7 @@ export default function WeekPage({ onGoToManage }: Props) {
               {stats.topSubject ? "Главный предмет" : "Среднее освоение"}
             </span>
             <span className="kpi-icon kpi-icon--violet" aria-hidden="true">
-              <IconAward size={16} />
+              🏆
             </span>
           </div>
           {stats.topSubject ? (

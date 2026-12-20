@@ -6,7 +6,7 @@ import { toISODate } from "../utils/dates";
 import TopicSelect from "./TopicSelect";
 import ConfirmDialog from "./ConfirmDialog";
 import TopicNotesSheet from "./TopicNotesSheet";
-import { IconClock, IconMessage, IconPause, IconPlay, IconStop, IconX } from "./Icons";
+import { IconMessage, IconPause, IconPlay, IconStop, IconX } from "./Icons";
 
 const STORAGE_KEY = "study_tracker_timer";
 
@@ -207,7 +207,7 @@ export default function StudyTimer({ subjects, topics, onSaved, onTopicCreated }
         <div className="timer-idle-row">
           <div className="timer-badge-label">
             <span className="timer-icon-wrap" aria-hidden="true">
-              <IconClock size={16} />
+              ⏱️
             </span>
             <span>Фокус-таймер</span>
           </div>

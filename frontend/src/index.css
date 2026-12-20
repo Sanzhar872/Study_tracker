@@ -747,6 +747,8 @@ option {
   width: 30px;
   height: 30px;
   border-radius: 8px;
+  font-size: 16px;
+  line-height: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -878,7 +880,8 @@ option {
   height: 30px;
   border-radius: 8px;
   background: var(--surface-subtle);
-  color: var(--accent);
+  font-size: 16px;
+  line-height: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
