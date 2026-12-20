@@ -72,3 +72,12 @@ Frontend поднимется на http://localhost:5173.
 - **`psql`/`alembic` не найдены** — перезапусти терминал после установки PostgreSQL/Python, чтобы подхватился обновлённый PATH.
 - **`password authentication failed`** — проверь пароль в `DATABASE_URL` в `backend/.env`.
 - **CORS-ошибки в браузере** — убедись, что backend запущен на порту 8000, а `CORS_ORIGINS` в `backend/.env` (если переопределяешь) включает `http://localhost:5173`.
+
+## Keep-Alive для Supabase (раз в 3 дня)
+
+Чтобы бесплатная БД в Supabase не засыпала после 7 дней без активности, в репозитории добавлены скрипт `backend/scripts/keep_supabase_alive.py` и GitHub Actions workflow `.github/workflows/keep-supabase-alive.yml` (расписание `0 9 */3 * *` — каждые 3 дня в 09:00 UTC).
+
+Для активации на GitHub:
+1. Открой репозиторий → **Settings → Secrets and variables → Actions → New repository secret**.
+2. Создай секрет с именем `DATABASE_URL` и значением строки подключения к твоей БД Supabase.
+3. Во вкладке **Actions → Keep Supabase Alive** можно сразу нажать **Run workflow**, чтобы проверить работу вручную.
