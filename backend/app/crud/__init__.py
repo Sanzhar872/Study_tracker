@@ -1,3 +1,3 @@
-from app.crud import user, subject, topic, entry, task
+from app.crud import user, subject, topic, entry, task, topic_note
 
-__all__ = ["user", "subject", "topic", "entry", "task"]
+__all__ = ["user", "subject", "topic", "entry", "task", "topic_note"]

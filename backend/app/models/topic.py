@@ -21,3 +21,6 @@ class Topic(Base):
     entries: Mapped[list["Entry"]] = relationship(
         back_populates="topic", cascade="all, delete-orphan"
     )
+    notes: Mapped[list["TopicNote"]] = relationship(
+        back_populates="topic", cascade="all, delete-orphan"
+    )
