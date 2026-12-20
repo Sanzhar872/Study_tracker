@@ -878,47 +878,49 @@ export default function TopicNotesSheet({
               }}
             />
 
-            <button
-              type="button"
-              className="chat-attach-btn"
-              onClick={() => imageInputRef.current?.click()}
-              disabled={sending}
-              aria-label="Прикрепить скриншот"
-              title="Прикрепить скриншот (или Ctrl+V)"
-            >
-              <IconImage size={17} />
-            </button>
+            <div className="chat-composer-tools">
+              <button
+                type="button"
+                className="chat-attach-btn"
+                onClick={() => imageInputRef.current?.click()}
+                disabled={sending}
+                aria-label="Прикрепить скриншот"
+                title="Прикрепить скриншот (или Ctrl+V)"
+              >
+                <IconImage size={17} />
+              </button>
 
-            <button
-              type="button"
-              className="chat-attach-btn"
-              onClick={() => mdFileInputRef.current?.click()}
-              disabled={sending}
-              aria-label="Загрузить .md файл"
-              title="Открыть файл .md"
-            >
-              <IconPaperclip size={16} />
-            </button>
+              <button
+                type="button"
+                className="chat-attach-btn"
+                onClick={() => mdFileInputRef.current?.click()}
+                disabled={sending}
+                aria-label="Загрузить .md файл"
+                title="Открыть файл .md"
+              >
+                <IconPaperclip size={16} />
+              </button>
 
-            <button
-              type="button"
-              className={`chat-md-mode-btn ${mdMode ? "is-active" : ""}`}
-              onClick={() => {
-                setMdMode((prev) => {
-                  if (prev) setPreviewDraft(false);
-                  return !prev;
-                });
-                composerRef.current?.focus();
-              }}
-              aria-pressed={mdMode}
-              title={
-                mdMode
-                  ? "Выключить режим Markdown"
-                  : "Включить режим Markdown (.md) для вставки форматированного текста и кода"
-              }
-            >
-              MD
-            </button>
+              <button
+                type="button"
+                className={`chat-md-mode-btn ${mdMode ? "is-active" : ""}`}
+                onClick={() => {
+                  setMdMode((prev) => {
+                    if (prev) setPreviewDraft(false);
+                    return !prev;
+                  });
+                  composerRef.current?.focus();
+                }}
+                aria-pressed={mdMode}
+                title={
+                  mdMode
+                    ? "Выключить режим Markdown"
+                    : "Включить режим Markdown (.md) для вставки форматированного текста и кода"
+                }
+              >
+                MD
+              </button>
+            </div>
 
             <label htmlFor={composerId} className="sr-only">
               Написать заметку, Markdown или вставить скриншот
@@ -932,8 +934,8 @@ export default function TopicNotesSheet({
               className={`chat-composer-input ${mdMode ? "is-mono" : ""}`}
               placeholder={
                 mdMode
-                  ? "Режим Markdown: вставьте .md текст… (Ctrl+Enter — отправить)"
-                  : "Заметка, ссылка или Ctrl+V для скриншота…"
+                  ? "Режим Markdown: вставьте .md текст…"
+                  : "Заметка, ссылка или скриншот…"
               }
               value={draft}
               onChange={(e) => setDraft(e.target.value)}

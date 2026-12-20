@@ -3331,6 +3331,13 @@ option {
   transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
 }
 
+.chat-composer-tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
 .chat-composer:focus-within {
   background: var(--surface);
   border-color: var(--accent);
@@ -3795,16 +3802,20 @@ option {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 8px 10px;
   min-width: 0;
 }
 
 .topic-row-name {
+  flex: 1 1 180px;
   font-size: 14px;
   font-weight: 600;
+  line-height: 1.35;
   color: var(--text);
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .mastery-badge {
@@ -4161,13 +4172,93 @@ option {
   }
 
   .chat-composer-wrap {
-    padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+    padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+  }
+
+  .chat-composer {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    grid-template-areas:
+      "input input"
+      "tools send";
+    align-items: center;
+    gap: 6px 8px;
+    padding: 8px 10px 6px;
+    border-radius: 16px;
+  }
+
+  .chat-composer-input {
+    grid-area: input;
+    width: 100%;
+    padding: 2px 2px 4px;
+    min-height: 36px;
+  }
+
+  .chat-composer-tools {
+    grid-area: tools;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .chat-attach-btn {
+    width: 30px;
+    height: 30px;
+  }
+
+  .chat-md-mode-btn {
+    height: 26px;
+    padding: 0 7px;
+    margin-bottom: 0;
+    font-size: 10.5px;
+  }
+
+  .chat-send-btn {
+    grid-area: send;
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
   }
 
   .chat-composer-input,
   .chat-search-input,
   .chat-edit-textarea {
     font-size: 16px;
+  }
+
+  .topic-row-top {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .topic-row-name {
+    flex: none;
+    width: 100%;
+    font-size: 14.5px;
+  }
+
+  .topic-card .row-actions {
+    width: 100%;
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+
+  .topic-card .topic-notes-btn {
+    padding: 0 7px;
+    font-size: 11.5px;
+    height: 26px;
+  }
+
+  .topic-card .mastery-badge {
+    margin-right: auto;
+    padding: 2px 7px;
+    font-size: 11px;
+  }
+
+  .topic-card .icon-btn--sm {
+    width: 28px;
+    height: 28px;
   }
 
   .chart-card,

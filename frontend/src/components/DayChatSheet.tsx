@@ -706,36 +706,38 @@ export default function DayChatSheet({
                 e.target.value = "";
               }}
             />
-            <button
-              type="button"
-              className="chat-attach-btn"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={sending}
-              aria-label="Прикрепить файл .md"
-              title="Открыть файл .md"
-            >
-              <IconPaperclip size={17} />
-            </button>
+            <div className="chat-composer-tools">
+              <button
+                type="button"
+                className="chat-attach-btn"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={sending}
+                aria-label="Прикрепить файл .md"
+                title="Открыть файл .md"
+              >
+                <IconPaperclip size={17} />
+              </button>
 
-            <button
-              type="button"
-              className={`chat-md-mode-btn ${mdMode ? "is-active" : ""}`}
-              onClick={() => {
-                setMdMode((prev) => {
-                  if (prev) setPreviewDraft(false);
-                  return !prev;
-                });
-                composerRef.current?.focus();
-              }}
-              aria-pressed={mdMode}
-              title={
-                mdMode
-                  ? "Выключить режим Markdown"
-                  : "Включить режим Markdown (.md) для вставки форматированного текста и кода"
-              }
-            >
-              MD
-            </button>
+              <button
+                type="button"
+                className={`chat-md-mode-btn ${mdMode ? "is-active" : ""}`}
+                onClick={() => {
+                  setMdMode((prev) => {
+                    if (prev) setPreviewDraft(false);
+                    return !prev;
+                  });
+                  composerRef.current?.focus();
+                }}
+                aria-pressed={mdMode}
+                title={
+                  mdMode
+                    ? "Выключить режим Markdown"
+                    : "Включить режим Markdown (.md) для вставки форматированного текста и кода"
+                }
+              >
+                MD
+              </button>
+            </div>
 
             <label htmlFor={composerId} className="sr-only">
               Написать заметку, Markdown или задачу
@@ -749,8 +751,8 @@ export default function DayChatSheet({
               className={`chat-composer-input ${mdMode ? "is-mono" : ""}`}
               placeholder={
                 mdMode
-                  ? "Режим Markdown: вставьте .md текст… (Ctrl+Enter — отправить)"
-                  : "Заметка, ссылка или задача… (кнопка MD для Markdown)"
+                  ? "Режим Markdown: вставьте .md текст…"
+                  : "Заметка, ссылка или задача…"
               }
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
