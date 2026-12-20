@@ -11,78 +11,169 @@ export type FormatAction =
   | "mono"
   | "clear";
 
+type WrapFormat = "spoiler" | "bold" | "italic" | "underline" | "strike" | "mono";
+
 interface SelectionRange {
   start: number;
   end: number;
 }
 
-const WRAP_MARKERS: Record<
-  Exclude<FormatAction, "quote" | "mono" | "clear">,
-  { open: string; close: string }
-> = {
-  bold: { open: "**", close: "**" },
-  italic: { open: "*", close: "*" },
-  underline: { open: "++", close: "++" },
-  strike: { open: "~~", close: "~~" },
-  spoiler: { open: "||", close: "||" },
-};
+/**
+ * Canonical nesting order (outermost -> innermost).
+ * Keeping `mono` innermost ensures outer styles (spoiler, bold, italic, underline, strike)
+ * always parse cleanly around inline/block code instead of being swallowed by backticks.
+ * Using `_` for italic avoids any ambiguity with `**` for bold.
+ */
+const CANONICAL_ORDER: WrapFormat[] = [
+  "spoiler",
+  "bold",
+  "italic",
+  "underline",
+  "strike",
+  "mono",
+];
 
-function isWrapped(text: string, start: number, end: number, open: string, close: string): boolean {
-  const selected = text.slice(start, end);
-  if (
-    selected.length >= open.length + close.length &&
-    selected.startsWith(open) &&
-    selected.endsWith(close)
-  ) {
-    return true;
-  }
-  const before = text.slice(Math.max(0, start - open.length), start);
-  const after = text.slice(end, end + close.length);
-  return before === open && after === close;
+const MARKER_PAIRS: Array<{ format: WrapFormat; open: string; close: string; multiline?: boolean }> = [
+  { format: "mono", open: "```\n", close: "\n```", multiline: true },
+  { format: "spoiler", open: "||", close: "||" },
+  { format: "bold", open: "**", close: "**" },
+  { format: "underline", open: "++", close: "++" },
+  { format: "strike", open: "~~", close: "~~" },
+  { format: "mono", open: "`", close: "`" },
+  { format: "italic", open: "_", close: "_" },
+  { format: "italic", open: "*", close: "*" },
+];
+
+interface ExtractedStack {
+  outerStart: number;
+  outerEnd: number;
+  innerText: string;
+  formats: Set<WrapFormat>;
+  multilineMono: boolean;
 }
 
-function toggleWrap(
-  text: string,
-  start: number,
-  end: number,
-  open: string,
-  close: string
-): { value: string; start: number; end: number } {
-  const selected = text.slice(start, end);
+/**
+ * Peels all balanced formatting markers immediately surrounding OR inside [start, end],
+ * so stacked formats can be detected and toggled cleanly in any order.
+ */
+function extractWrapperStack(text: string, start: number, end: number): ExtractedStack {
+  let outerStart = start;
+  let outerEnd = end;
+  let innerStart = start;
+  let innerEnd = end;
+  const formats = new Set<WrapFormat>();
+  let multilineMono = false;
 
-  // Case 1: markers are inside selection
-  if (
-    selected.length >= open.length + close.length &&
-    selected.startsWith(open) &&
-    selected.endsWith(close)
-  ) {
-    const inner = selected.slice(open.length, selected.length - close.length);
-    return {
-      value: text.slice(0, start) + inner + text.slice(end),
-      start,
-      end: start + inner.length,
-    };
+  // 1. Peel symmetric markers sitting immediately OUTSIDE [outerStart, outerEnd]
+  let progress = true;
+  while (progress) {
+    progress = false;
+    for (const pair of MARKER_PAIRS) {
+      const oLen = pair.open.length;
+      const cLen = pair.close.length;
+      if (
+        outerStart >= oLen &&
+        text.slice(outerStart - oLen, outerStart) === pair.open &&
+        text.slice(outerEnd, outerEnd + cLen) === pair.close
+      ) {
+        // Avoid misreading `**` as single `*`
+        if (
+          pair.open === "*" &&
+          outerStart >= 2 &&
+          text.slice(outerStart - 2, outerStart) === "**" &&
+          text.slice(outerEnd, outerEnd + 2) === "**"
+        ) {
+          continue;
+        }
+        outerStart -= oLen;
+        outerEnd += cLen;
+        formats.add(pair.format);
+        if (pair.multiline) multilineMono = true;
+        progress = true;
+        break;
+      }
+    }
   }
 
-  // Case 2: markers sit immediately outside selection
-  const before = text.slice(Math.max(0, start - open.length), start);
-  const after = text.slice(end, end + close.length);
-  if (before === open && after === close) {
-    const newStart = start - open.length;
-    return {
-      value: text.slice(0, newStart) + selected + text.slice(end + close.length),
-      start: newStart,
-      end: newStart + selected.length,
-    };
+  // 2. Peel symmetric markers sitting immediately INSIDE [innerStart, innerEnd]
+  progress = true;
+  while (progress) {
+    progress = false;
+    const slice = text.slice(innerStart, innerEnd);
+    for (const pair of MARKER_PAIRS) {
+      const oLen = pair.open.length;
+      const cLen = pair.close.length;
+      if (
+        slice.length > oLen + cLen &&
+        slice.startsWith(pair.open) &&
+        slice.endsWith(pair.close)
+      ) {
+        if (pair.open === "*" && slice.startsWith("**") && slice.endsWith("**")) {
+          continue;
+        }
+        innerStart += oLen;
+        innerEnd -= cLen;
+        formats.add(pair.format);
+        if (pair.multiline) multilineMono = true;
+        progress = true;
+        break;
+      }
+    }
   }
 
-  // Case 3: wrap selection
-  const wrapped = open + selected + close;
   return {
-    value: text.slice(0, start) + wrapped + text.slice(end),
-    start: start + open.length,
-    end: start + open.length + selected.length,
+    outerStart,
+    outerEnd,
+    innerText: text.slice(innerStart, innerEnd),
+    formats,
+    multilineMono,
   };
+}
+
+function getDelimiters(
+  format: WrapFormat,
+  innerText: string,
+  preferMultilineMono: boolean
+): { open: string; close: string } {
+  switch (format) {
+    case "spoiler":
+      return { open: "||", close: "||" };
+    case "bold":
+      return { open: "**", close: "**" };
+    case "italic":
+      return { open: "_", close: "_" };
+    case "underline":
+      return { open: "++", close: "++" };
+    case "strike":
+      return { open: "~~", close: "~~" };
+    case "mono":
+      return preferMultilineMono || innerText.includes("\n")
+        ? { open: "```\n", close: "\n```" }
+        : { open: "`", close: "`" };
+  }
+}
+
+function rebuildFromStack(
+  text: string,
+  stack: ExtractedStack,
+  nextFormats: Set<WrapFormat>
+): { value: string; start: number; end: number } {
+  let prefix = "";
+  let suffix = "";
+
+  for (const fmt of CANONICAL_ORDER) {
+    if (!nextFormats.has(fmt)) continue;
+    const { open, close } = getDelimiters(fmt, stack.innerText, stack.multilineMono);
+    prefix += open;
+    suffix = close + suffix;
+  }
+
+  const rebuilt = prefix + stack.innerText + suffix;
+  const value = text.slice(0, stack.outerStart) + rebuilt + text.slice(stack.outerEnd);
+  const innerStart = stack.outerStart + prefix.length;
+  const innerEnd = innerStart + stack.innerText.length;
+
+  return { value, start: innerStart, end: innerEnd };
 }
 
 function toggleQuote(
@@ -90,29 +181,19 @@ function toggleQuote(
   start: number,
   end: number
 ): { value: string; start: number; end: number } {
-  const selected = text.slice(start, end);
-  const lines = selected.split("\n");
+  // Expand to include any immediately enclosing markers so quoting doesn't split markers
+  const stack = extractWrapperStack(text, start, end);
+  const fullSegment = text.slice(stack.outerStart, stack.outerEnd);
+  const lines = fullSegment.split("\n");
   const allQuoted = lines.every((l) => /^\s*>\s?/.test(l));
   const transformed = allQuoted
     ? lines.map((l) => l.replace(/^\s*>\s?/, "")).join("\n")
     : lines.map((l) => `> ${l}`).join("\n");
   return {
-    value: text.slice(0, start) + transformed + text.slice(end),
-    start,
-    end: start + transformed.length,
+    value: text.slice(0, stack.outerStart) + transformed + text.slice(stack.outerEnd),
+    start: stack.outerStart,
+    end: stack.outerStart + transformed.length,
   };
-}
-
-function toggleMono(
-  text: string,
-  start: number,
-  end: number
-): { value: string; start: number; end: number } {
-  const selected = text.slice(start, end);
-  if (selected.includes("\n") || isWrapped(text, start, end, "```\n", "\n```")) {
-    return toggleWrap(text, start, end, "```\n", "\n```");
-  }
-  return toggleWrap(text, start, end, "`", "`");
 }
 
 function clearFormatting(
@@ -120,48 +201,18 @@ function clearFormatting(
   start: number,
   end: number
 ): { value: string; start: number; end: number } {
-  let s = start;
-  let e = end;
-
-  // Also strip symmetric markers sitting immediately outside the current selection
-  const pairs: [string, string][] = [
-    ["```\n", "\n```"],
-    ["**", "**"],
-    ["__", "__"],
-    ["++", "++"],
-    ["~~", "~~"],
-    ["||", "||"],
-    ["`", "`"],
-    ["*", "*"],
-  ];
-
-  let expanded = true;
-  while (expanded) {
-    expanded = false;
-    for (const [open, close] of pairs) {
-      if (
-        s >= open.length &&
-        text.slice(s - open.length, s) === open &&
-        text.slice(e, e + close.length) === close
-      ) {
-        s -= open.length;
-        e += close.length;
-        expanded = true;
-        break;
-      }
-    }
-  }
-
-  const selected = text.slice(s, e);
-  const cleaned = selected
+  const stack = extractWrapperStack(text, start, end);
+  const cleaned = stack.innerText
     .replace(/```[\w+-]*\n?([\s\S]*?)```/g, "$1")
     .replace(/^>\s?/gm, "")
     .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, "$1")
-    .replace(/(\*\*|__|\+\+|~~|\|\||`|\*)/g, "");
+    .replace(/(\*\*|__|\+\+|~~|\|\||`)/g, "")
+    .replace(/(?<![A-Za-z0-9_])_([^_\n]+)_(?![A-Za-z0-9_])/g, "$1")
+    .replace(/(?<!\*)\*([^*\n]+)\*(?!\*)/g, "$1");
   return {
-    value: text.slice(0, s) + cleaned + text.slice(e),
-    start: s,
-    end: s + cleaned.length,
+    value: text.slice(0, stack.outerStart) + cleaned + text.slice(stack.outerEnd),
+    start: stack.outerStart,
+    end: stack.outerStart + cleaned.length,
   };
 }
 
@@ -172,10 +223,16 @@ export function applyTextFormat(
   action: FormatAction
 ): { value: string; start: number; end: number } {
   if (action === "quote") return toggleQuote(text, start, end);
-  if (action === "mono") return toggleMono(text, start, end);
   if (action === "clear") return clearFormatting(text, start, end);
-  const { open, close } = WRAP_MARKERS[action];
-  return toggleWrap(text, start, end, open, close);
+
+  const stack = extractWrapperStack(text, start, end);
+  const nextFormats = new Set(stack.formats);
+  if (nextFormats.has(action)) {
+    nextFormats.delete(action);
+  } else {
+    nextFormats.add(action);
+  }
+  return rebuildFromStack(text, stack, nextFormats);
 }
 
 export function applyLinkFormat(
@@ -220,6 +277,7 @@ interface Props {
   textareaRef: RefObject<HTMLTextAreaElement | null>;
   value: string;
   onChange: (next: string) => void;
+  onFormatApplied?: () => void;
   openLinkSignal?: number;
 }
 
@@ -227,6 +285,7 @@ export default function SelectionFormatBar({
   textareaRef,
   value,
   onChange,
+  onFormatApplied,
   openLinkSignal = 0,
 }: Props) {
   const [selection, setSelection] = useState<SelectionRange | null>(null);
@@ -281,7 +340,6 @@ export default function SelectionFormatBar({
     }
   }, [linkMode]);
 
-  // Clear toolbar if text becomes empty
   useEffect(() => {
     if (!value) {
       setSelection(null);
@@ -295,18 +353,17 @@ export default function SelectionFormatBar({
   if (!activeRange) return null;
 
   const { start, end } = activeRange;
-  const selectedText = value.slice(start, end);
+  const stack = extractWrapperStack(value, start, end);
+  const fullSegment = value.slice(stack.outerStart, stack.outerEnd);
 
   const isQuote =
-    selectedText.length > 0 && selectedText.split("\n").every((l) => /^\s*>\s?/.test(l));
-  const isSpoiler = isWrapped(value, start, end, "||", "||");
-  const isBold = isWrapped(value, start, end, "**", "**");
-  const isItalic =
-    isWrapped(value, start, end, "*", "*") && !isWrapped(value, start, end, "**", "**");
-  const isUnderline = isWrapped(value, start, end, "++", "++");
-  const isStrike = isWrapped(value, start, end, "~~", "~~");
-  const isMono =
-    isWrapped(value, start, end, "`", "`") || isWrapped(value, start, end, "```\n", "\n```");
+    fullSegment.length > 0 && fullSegment.split("\n").every((l) => /^\s*>\s?/.test(l));
+  const isSpoiler = stack.formats.has("spoiler");
+  const isBold = stack.formats.has("bold");
+  const isItalic = stack.formats.has("italic");
+  const isUnderline = stack.formats.has("underline");
+  const isStrike = stack.formats.has("strike");
+  const isMono = stack.formats.has("mono");
 
   function restoreRange(nextStart: number, nextEnd: number) {
     requestAnimationFrame(() => {
@@ -323,6 +380,7 @@ export default function SelectionFormatBar({
   function handleAction(action: FormatAction) {
     const res = applyTextFormat(value, start, end, action);
     onChange(res.value);
+    onFormatApplied?.();
     restoreRange(res.start, res.end);
   }
 
@@ -333,6 +391,7 @@ export default function SelectionFormatBar({
     }
     const res = applyLinkFormat(value, start, end, linkUrl);
     onChange(res.value);
+    onFormatApplied?.();
     setLinkMode(false);
     setLinkUrl("");
     restoreRange(res.start, res.end);
@@ -344,7 +403,6 @@ export default function SelectionFormatBar({
       role="toolbar"
       aria-label="Форматирование выделенного текста"
       onMouseDown={(e) => {
-        // Keep textarea selection intact when clicking toolbar buttons
         if (!linkMode) e.preventDefault();
       }}
     >

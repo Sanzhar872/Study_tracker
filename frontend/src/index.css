@@ -2511,6 +2511,9 @@ option {
 .md-inline-code {
   font-family: var(--font-mono);
   font-size: 12.5px;
+  font-weight: inherit;
+  font-style: inherit;
+  text-decoration: inherit;
   padding: 1.5px 5px;
   border-radius: 5px;
   background: rgba(255, 255, 255, 0.08);
@@ -3352,14 +3355,53 @@ option {
   flex-shrink: 0;
 }
 
-/* ---------- Telegram-style Floating Selection Format Bar ---------- */
+/* ---------- Telegram-style Floating Selection Format Bar & Live Preview ---------- */
+
+.md-live-preview-card {
+  max-height: 180px;
+  overflow-y: auto;
+  margin-bottom: 8px;
+  padding: 9px 12px 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(135, 116, 225, 0.32);
+  background: #212127;
+  animation: fadeSlideUp 0.14s ease both;
+}
+
+.md-live-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.md-live-preview-close {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.md-live-preview-close:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text);
+}
 
 .fmt-pill-wrap {
-  position: absolute;
-  left: 16px;
-  bottom: calc(100% + 8px);
-  z-index: 30;
-  max-width: calc(100% - 32px);
+  margin-bottom: 8px;
+  max-width: 100%;
   animation: fadeSlideUp 0.14s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
@@ -3368,9 +3410,7 @@ option {
 }
 
 .chat-edit-wrap .fmt-pill-wrap {
-  position: static;
-  max-width: 100%;
-  margin-bottom: 4px;
+  margin-bottom: 6px;
 }
 
 .fmt-pill {

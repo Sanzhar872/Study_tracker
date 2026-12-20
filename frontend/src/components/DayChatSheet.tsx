@@ -92,6 +92,7 @@ export default function DayChatSheet({
   const [draft, setDraft] = useState("");
   const [mdMode, setMdMode] = useState(false);
   const [previewDraft, setPreviewDraft] = useState(false);
+  const [previewDismissed, setPreviewDismissed] = useState(false);
   const [attachedFileName, setAttachedFileName] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -177,6 +178,15 @@ export default function DayChatSheet({
     setFileError(null);
   }, [date]);
 
+  useEffect(() => {
+    if (!draft.trim()) {
+      setPreviewDismissed(false);
+    }
+  }, [draft]);
+
+  const showLivePreview =
+    Boolean(draft.trim()) &&
+    ((mdMode && previewDraft) || (hasMarkdownSyntax(draft) && !previewDismissed));
   const filteredTasks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return tasks;
@@ -224,6 +234,7 @@ export default function DayChatSheet({
       setDraft("");
       setAttachedFileName(null);
       setPreviewDraft(false);
+      setPreviewDismissed(false);
       composerRef.current?.focus();
     } catch {
       // keep draft so user doesn't lose text
@@ -246,6 +257,7 @@ export default function DayChatSheet({
         }
         const res = applyTextFormat(draft, start, end, shortcut);
         setDraft(res.value);
+        setPreviewDismissed(false);
         requestAnimationFrame(() => {
           el.focus();
           el.setSelectionRange(res.start, res.end);
@@ -558,6 +570,14 @@ export default function DayChatSheet({
                   >
                     {isEditing ? (
                       <div className="chat-edit-wrap">
+                        {editDraft.trim() && hasMarkdownSyntax(editDraft) ? (
+                          <div className="md-live-preview-card">
+                            <div className="md-live-preview-head">
+                              <span>Предпросмотр</span>
+                            </div>
+                            <MarkdownContent text={editDraft} />
+                          </div>
+                        ) : null}
                         <SelectionFormatBar
                           textareaRef={editTextareaRef}
                           value={editDraft}
@@ -688,12 +708,6 @@ export default function DayChatSheet({
         ) : null}
 
         <footer className="chat-composer-wrap">
-          <SelectionFormatBar
-            textareaRef={composerRef}
-            value={draft}
-            onChange={setDraft}
-            openLinkSignal={linkSignal}
-          />
           {fileError ? (
             <div className="form-error chat-file-error" role="alert" aria-live="polite">
               {fileError}
@@ -718,19 +732,53 @@ export default function DayChatSheet({
             </div>
           ) : null}
 
-          {mdMode ? (
-            <MarkdownToolbar
-              previewMode={previewDraft}
-              hasDraft={Boolean(draft.trim())}
-              onTogglePreview={() => setPreviewDraft((p) => !p)}
-              onInsertSnippet={insertSnippet}
-            />
-          ) : null}
-
-          {mdMode && previewDraft ? (
-            <div className="md-live-preview">
+          {showLivePreview ? (
+            <div className="md-live-preview-card" aria-label="Предпросмотр перед отправкой">
+              <div className="md-live-preview-head">
+                <span>Предпросмотр</span>
+                <button
+                  type="button"
+                  className="md-live-preview-close"
+                  onClick={() => {
+                    setPreviewDismissed(true);
+                    setPreviewDraft(false);
+                  }}
+                  aria-label="Скрыть предпросмотр"
+                  title="Скрыть предпросмотр"
+                >
+                  <IconX size={13} />
+                </button>
+              </div>
               <MarkdownContent text={draft} />
             </div>
+          ) : null}
+
+          <SelectionFormatBar
+            textareaRef={composerRef}
+            value={draft}
+            onChange={setDraft}
+            onFormatApplied={() => setPreviewDismissed(false)}
+            openLinkSignal={linkSignal}
+          />
+
+          {mdMode ? (
+            <MarkdownToolbar
+              previewMode={showLivePreview}
+              hasDraft={Boolean(draft.trim())}
+              onTogglePreview={() => {
+                if (showLivePreview) {
+                  setPreviewDismissed(true);
+                  setPreviewDraft(false);
+                } else {
+                  setPreviewDismissed(false);
+                  setPreviewDraft(true);
+                }
+              }}
+              onInsertSnippet={(snippet) => {
+                setPreviewDismissed(false);
+                insertSnippet(snippet);
+              }}
+            />
           ) : null}
 
           <div className={`chat-composer ${mdMode ? "is-md-mode" : ""}`}>

@@ -2,7 +2,7 @@ import { Fragment, useState, type ReactNode } from "react";
 import { IconCheck, IconCopy } from "./Icons";
 
 const MD_DETECT_RE =
-  /(^|\n)\s*(#{1,6}\s|```|>\s|[-*+]\s\[[ xX]\]|\|.+\|\s*\n\s*\|[-:\s|]+\|)|\*\*[^*\n]+\*\*|\+\+[^+\n]+\+\+|\|\|[^|\n]+\|\||~~[^~\n]+~~|`[^`\n]+`|\[[^\]]+\]\(https?:\/\/[^)]+\)/;
+  /(^|\n)\s*(#{1,6}\s|```|>\s|[-*+]\s\[[ xX]\]|\|.+\|\s*\n\s*\|[-:\s|]+\|)|\*\*[^*\n]+\*\*|\+\+[^+\n]+\+\+|\|\|[^|\n]+\|\||~~[^~\n]+~~|(?<![A-Za-z0-9_])_[^_\n]+_(?![A-Za-z0-9_])|(?<!\*)\*[^*\n]+\*(?!\*)|`[^`\n]+`|\[[^\]]+\]\(https?:\/\/[^)]+\)/;
 
 export function hasMarkdownSyntax(text: string): boolean {
   return MD_DETECT_RE.test(text);
@@ -17,7 +17,9 @@ export function stripMarkdownForPreview(text: string): string {
     .replace(/^>\s?/gm, "")
     .replace(/^\s*[-*+]\s+\[[ xX]\]\s+/gm, "• ")
     .replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, "$1")
-    .replace(/(\*\*|__|\+\+|~~|\*|_)/g, "")
+    .replace(/(\*\*|__|\+\+|~~)/g, "")
+    .replace(/(?<![A-Za-z0-9_])_([^_\n]+)_(?![A-Za-z0-9_])/g, "$1")
+    .replace(/(?<!\*)\*([^*\n]+)\*(?!\*)/g, "$1")
     .replace(/`([^`]+)`/g, "$1")
     .replace(/\s+/g, " ")
     .trim();
@@ -139,9 +141,11 @@ function Spoiler({ children }: { children: ReactNode }) {
 }
 
 // ---------- Inline Markdown Parser ----------
+// Ordered outer-to-inner with non-colliding delimiters so arbitrarily stacked styles
+// (e.g. ||**_++~~`текст`~~++_**||) parse cleanly without conflicts.
 
 const INLINE_RE =
-  /(`[^`\n]+`|\[[^\]]+\]\(https?:\/\/[^)\s]+\)|\|\|[^|\n]+\|\||\+\+[^+\n]+\+\+|\*\*[^*\n]+\*\*|__[^_\n]+__|~~[^~\n]+~~|\*[^*\n]+\*|https?:\/\/[^\s<>()]+[^\s<>().,!?;:'")\]])/g;
+  /(\|\|[^|\n]+\|\||\*\*[^*\n]+\*\*|(?<![A-Za-z0-9_])_[^_\n]+_(?![A-Za-z0-9_])|\+\+[^+\n]+\+\+|~~[^~\n]+~~|(?<!\*)\*[^*\n]+\*(?!\*)|`[^`\n]+`|\[[^\]]+\]\(https?:\/\/[^)\s]+\)|https?:\/\/[^\s<>()]+[^\s<>().,!?;:'")\]])/g;
 
 function renderInline(text: string): ReactNode[] {
   const nodes: ReactNode[] = [];
@@ -156,7 +160,24 @@ function renderInline(text: string): ReactNode[] {
     }
     const token = match[0];
 
-    if (token.startsWith("`") && token.endsWith("`")) {
+    if (token.startsWith("||") && token.endsWith("||")) {
+      nodes.push(<Spoiler key={key++}>{renderInline(token.slice(2, -2))}</Spoiler>);
+    } else if (token.startsWith("**") && token.endsWith("**")) {
+      nodes.push(<strong key={key++}>{renderInline(token.slice(2, -2))}</strong>);
+    } else if (token.startsWith("++") && token.endsWith("++")) {
+      nodes.push(
+        <u key={key++} className="md-underline">
+          {renderInline(token.slice(2, -2))}
+        </u>
+      );
+    } else if (token.startsWith("~~") && token.endsWith("~~")) {
+      nodes.push(<del key={key++}>{renderInline(token.slice(2, -2))}</del>);
+    } else if (
+      (token.startsWith("_") && token.endsWith("_")) ||
+      (token.startsWith("*") && token.endsWith("*"))
+    ) {
+      nodes.push(<em key={key++}>{renderInline(token.slice(1, -1))}</em>);
+    } else if (token.startsWith("`") && token.endsWith("`")) {
       nodes.push(
         <code key={key++} className="md-inline-code">
           {token.slice(1, -1)}
@@ -179,19 +200,6 @@ function renderInline(text: string): ReactNode[] {
       } else {
         nodes.push(token);
       }
-    } else if (token.startsWith("||") && token.endsWith("||")) {
-      nodes.push(<Spoiler key={key++}>{renderInline(token.slice(2, -2))}</Spoiler>);
-    } else if (token.startsWith("++") && token.endsWith("++")) {
-      nodes.push(<u key={key++} className="md-underline">{renderInline(token.slice(2, -2))}</u>);
-    } else if (
-      (token.startsWith("**") && token.endsWith("**")) ||
-      (token.startsWith("__") && token.endsWith("__"))
-    ) {
-      nodes.push(<strong key={key++}>{renderInline(token.slice(2, -2))}</strong>);
-    } else if (token.startsWith("~~") && token.endsWith("~~")) {
-      nodes.push(<del key={key++}>{renderInline(token.slice(2, -2))}</del>);
-    } else if (token.startsWith("*") && token.endsWith("*")) {
-      nodes.push(<em key={key++}>{renderInline(token.slice(1, -1))}</em>);
     } else if (/^https?:\/\//.test(token)) {
       nodes.push(
         <a
