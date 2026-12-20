@@ -1,12 +1,12 @@
 export interface MasteryTier {
   label: string;
   color: string;
+  bg: string;
 }
 
-// Belt-style progression: red -> gold -> orange -> black (fully mastered).
 export function masteryTier(value: number): MasteryTier {
-  if (value < 25) return { label: "Начальный уровень", color: "#AA0003" };
-  if (value < 50) return { label: "В процессе", color: "#C9A227" };
-  if (value < 75) return { label: "Уверенно", color: "#FF9500" };
-  return { label: "Закреплено", color: "#0A0A0A" };
+  if (value < 25) return { label: "Начало", color: "#DC2626", bg: "rgba(220, 38, 38, 0.1)" };
+  if (value < 50) return { label: "В процессе", color: "#D97706", bg: "rgba(217, 119, 6, 0.11)" };
+  if (value < 75) return { label: "Уверенно", color: "#4F46E5", bg: "rgba(79, 70, 229, 0.1)" };
+  return { label: "Освоено", color: "#059669", bg: "rgba(5, 150, 105, 0.11)" };
 }

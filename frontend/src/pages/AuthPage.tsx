@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
 import { api, setToken } from "../api/client";
+import { IconLogo } from "../components/Icons";
 import type { User } from "../types";
 
 interface Props {
@@ -13,16 +14,28 @@ export default function AuthPage({ onAuthenticated }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  const emailId = useId();
+  const passwordId = useId();
+  const emailRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
 
-    if (!email.trim() || !password) {
-      setError("Заполните email и пароль");
+    if (!email.trim()) {
+      setError("Введите email для входа");
+      emailRef.current?.focus();
+      return;
+    }
+    if (!password) {
+      setError("Введите пароль");
+      passwordRef.current?.focus();
       return;
     }
     if (mode === "register" && password.length < 6) {
       setError("Пароль должен быть не короче 6 символов");
+      passwordRef.current?.focus();
       return;
     }
 
@@ -38,11 +51,11 @@ export default function AuthPage({ onAuthenticated }: Props) {
       setError(
         err instanceof Error
           ? mode === "login"
-            ? "Неверный email или пароль"
+            ? "Неверный email или пароль. Проверьте данные и попробуйте снова."
             : err.message.includes("400")
-              ? "Такой email уже зарегистрирован"
+              ? "Этот email уже зарегистрирован. Попробуйте войти."
               : err.message
-          : "Ошибка"
+          : "Не удалось выполнить запрос. Попробуйте ещё раз."
       );
     } finally {
       setSaving(false);
@@ -50,43 +63,75 @@ export default function AuthPage({ onAuthenticated }: Props) {
   }
 
   return (
-    <div className="auth-page">
+    <main className="auth-page">
       <div className="auth-card">
-        <h1 className="auth-title">Study Tracker</h1>
+        <div className="auth-brand" translate="no">
+          <span className="brand-mark">
+            <IconLogo size={30} />
+          </span>
+          <span className="auth-brand-text">Study Tracker</span>
+        </div>
+
+        <h1 className="auth-title">
+          {mode === "login" ? "Добро пожаловать" : "Создайте аккаунт"}
+        </h1>
         <p className="auth-subtitle">
-          {mode === "login" ? "Войдите, чтобы увидеть свой график" : "Создайте аккаунт"}
+          {mode === "login"
+            ? "Войдите, чтобы продолжить отслеживать прогресс учёбы"
+            : "Начните вести дневник занятий, таймер и план недели"}
         </p>
 
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={handleSubmit} noValidate>
           <div className="form-field">
-            <label>Email</label>
+            <label htmlFor={emailId}>Email</label>
             <input
+              ref={emailRef}
+              id={emailId}
+              name="email"
               type="email"
+              inputMode="email"
+              autoComplete="email"
+              spellCheck={false}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@example.com"
-              autoFocus
+              placeholder="name@example.com…"
               required
             />
           </div>
 
           <div className="form-field">
-            <label>Пароль</label>
+            <label htmlFor={passwordId}>Пароль</label>
             <input
+              ref={passwordRef}
+              id={passwordId}
+              name="password"
               type="password"
+              autoComplete={mode === "login" ? "current-password" : "new-password"}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder={mode === "register" ? "Не короче 6 символов" : "Пароль"}
+              placeholder={mode === "register" ? "Минимум 6 символов…" : "Введите пароль…"}
               required
             />
           </div>
 
-          {error && <div className="form-error">{error}</div>}
+          {error ? (
+            <div className="form-error" role="alert" aria-live="polite">
+              {error}
+            </div>
+          ) : null}
 
           <button type="submit" className="btn btn-primary auth-submit" disabled={saving}>
-            {saving ? "Подождите…" : mode === "login" ? "Войти" : "Зарегистрироваться"}
+            {saving
+              ? mode === "login"
+                ? "Входим…"
+                : "Создаём аккаунт…"
+              : mode === "login"
+                ? "Войти"
+                : "Зарегистрироваться"}
           </button>
         </form>
+
+        <div className="auth-divider" aria-hidden="true" />
 
         <button
           type="button"
@@ -99,6 +144,6 @@ export default function AuthPage({ onAuthenticated }: Props) {
           {mode === "login" ? "Нет аккаунта? Зарегистрироваться" : "Уже есть аккаунт? Войти"}
         </button>
       </div>
-    </div>
+    </main>
   );
 }

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
-// Same breakpoint as the mobile @media block in index.css.
-const QUERY = "(max-width: 680px)";
+// Matches the mobile/tablet layout breakpoint in index.css.
+const QUERY = "(max-width: 768px)";
 
 export function useIsMobile(): boolean {
   const [isMobile, setIsMobile] = useState(() => window.matchMedia(QUERY).matches);
