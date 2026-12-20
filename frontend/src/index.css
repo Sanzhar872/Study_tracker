@@ -1378,9 +1378,8 @@ option {
   text-align: left;
   position: relative;
   border-radius: 10px;
-  padding: 9px 10px 9px 12px;
-  border: 1px solid var(--border);
-  border-left: 3.5px solid var(--card-color, var(--accent));
+  padding: 9px 11px;
+  border: 1px solid color-mix(in srgb, var(--card-color, var(--accent)) 42%, var(--border));
   background: color-mix(in srgb, var(--card-color, var(--accent)) 10%, var(--surface-hover));
   color: var(--text);
   display: flex;
@@ -1392,8 +1391,7 @@ option {
 
 .entry-card:hover {
   background: color-mix(in srgb, var(--card-color, var(--accent)) 16%, var(--surface-hover));
-  border-color: color-mix(in srgb, var(--card-color, var(--accent)) 45%, var(--border));
-  border-left-color: var(--card-color, var(--accent));
+  border-color: color-mix(in srgb, var(--card-color, var(--accent)) 72%, var(--border));
   transform: translateY(-1px);
   box-shadow: var(--shadow-sm);
 }
@@ -2054,8 +2052,7 @@ option {
 
 .task-preview-item.is-done {
   background: rgba(95, 184, 120, 0.08);
-  border-color: rgba(95, 184, 120, 0.22);
-  border-left: 2.5px solid var(--success);
+  border: 1px solid rgba(95, 184, 120, 0.36);
 }
 
 .task-preview-item.is-done .task-preview-text {
@@ -3101,8 +3098,7 @@ option {
 
 .chat-bubble.is-done {
   background: rgba(95, 184, 120, 0.08);
-  border-color: rgba(95, 184, 120, 0.24);
-  border-left: 3.5px solid var(--success);
+  border: 1px solid rgba(95, 184, 120, 0.38);
 }
 
 .chat-bubble-body {
@@ -3159,16 +3155,17 @@ option {
   gap: 10px;
   padding: 8px 11px;
   border-radius: 10px;
-  border-left: 3px solid var(--warm);
+  border: 1px solid rgba(225, 155, 92, 0.34);
   background: rgba(225, 155, 92, 0.1);
   text-decoration: none;
   color: var(--text);
   min-width: 0;
-  transition: background-color 0.14s ease;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
 }
 
 .chat-link-card:hover {
   background: rgba(225, 155, 92, 0.16);
+  border-color: rgba(225, 155, 92, 0.55);
 }
 
 .chat-link-card-body {
