@@ -7,14 +7,14 @@ import TopicNotesSheet from "./TopicNotesSheet";
 import { IconCheck, IconEdit, IconMessage, IconPlus, IconTrash, IconX } from "./Icons";
 
 const COLOR_SWATCHES = [
-  "#4F46E5", // Indigo
-  "#0EA5E9", // Sky
-  "#10B981", // Emerald
-  "#F59E0B", // Amber
-  "#EF4444", // Rose-Red
-  "#8B5CF6", // Violet
-  "#EC4899", // Pink
-  "#0F766E", // Teal
+  "#1B6B50", // Botanical Pine
+  "#C25934", // Terracotta
+  "#B47B1E", // Warm Ochre
+  "#7C3A52", // Plum
+  "#2A6F77", // Deep Teal
+  "#4D7C0F", // Moss Olive
+  "#A63D40", // Brick Red
+  "#44403C", // Espresso Stone
 ];
 
 const MASTERY_PRESETS = [0, 25, 50, 75, 100];

@@ -623,7 +623,12 @@ export default function DayChatSheet({
 
                         <div className="chat-bubble-meta-row">
                           {isMd ? <span className="task-md-badge">MD</span> : null}
-                          {task.done ? <span className="chat-done-tag">Выполнено</span> : null}
+                          {task.done ? (
+                            <span className="chat-done-tag">
+                              <IconCheck size={11} strokeWidth={2.6} />
+                              <span>Готово</span>
+                            </span>
+                          ) : null}
                           {timestamp ? (
                             <time className="chat-time" dateTime={task.created_at}>
                               {timestamp}
