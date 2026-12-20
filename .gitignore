@@ -8,3 +8,7 @@ venv/
 venv*/
 *.log
 *.tsbuildinfo
+.agents/
+agent/
+.claude/skills/
+skills-lock.json
