@@ -5,8 +5,8 @@ export interface MasteryTier {
 }
 
 export function masteryTier(value: number): MasteryTier {
-  if (value < 25) return { label: "Начало", color: "#B91C1C", bg: "rgba(185, 28, 28, 0.09)" };
-  if (value < 50) return { label: "В процессе", color: "#B47B1E", bg: "rgba(180, 123, 30, 0.11)" };
-  if (value < 75) return { label: "Уверенно", color: "#C25934", bg: "rgba(194, 89, 52, 0.11)" };
-  return { label: "Освоено", color: "#1B6B50", bg: "rgba(27, 107, 80, 0.11)" };
+  if (value < 25) return { label: "Начало", color: "#E56B6F", bg: "rgba(229, 107, 111, 0.14)" };
+  if (value < 50) return { label: "В процессе", color: "#E19B5C", bg: "rgba(225, 155, 92, 0.15)" };
+  if (value < 75) return { label: "Уверенно", color: "#9C8BE8", bg: "rgba(135, 116, 225, 0.16)" };
+  return { label: "Освоено", color: "#5FB878", bg: "rgba(95, 184, 120, 0.15)" };
 }

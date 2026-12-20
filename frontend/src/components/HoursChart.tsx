@@ -298,12 +298,12 @@ export default function HoursChart({ subjects, refreshKey }: Props) {
                 >
                   <defs>
                     <linearGradient id={`${gradientId}-bar`} x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#1B6B50" />
-                      <stop offset="100%" stopColor="#3B8E70" />
+                      <stop offset="0%" stopColor="#9A8AE8" />
+                      <stop offset="100%" stopColor="#6D5CC2" />
                     </linearGradient>
                     <linearGradient id={`${gradientId}-bar-hover`} x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#14553F" />
-                      <stop offset="100%" stopColor="#1B6B50" />
+                      <stop offset="0%" stopColor="#B0A3F0" />
+                      <stop offset="100%" stopColor="#8774E1" />
                     </linearGradient>
                   </defs>
 
