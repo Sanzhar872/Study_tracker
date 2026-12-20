@@ -54,3 +54,23 @@ export interface Task {
 
 export type TaskCreate = Pick<Task, "date" | "text">;
 export type TaskUpdate = Partial<Pick<Task, "date" | "text" | "done">>;
+
+export interface TopicNote {
+  id: number;
+  topic_id: number;
+  content: string;
+  is_markdown: boolean;
+  image_data: string | null;
+  created_at: string;
+}
+
+export interface TopicNoteCreate {
+  content?: string;
+  is_markdown?: boolean;
+  image_data?: string | null;
+}
+
+export interface TopicNoteUpdate {
+  content?: string;
+  is_markdown?: boolean;
+}

@@ -12,6 +12,9 @@ import type {
   TaskUpdate,
   Topic,
   TopicCreate,
+  TopicNote,
+  TopicNoteCreate,
+  TopicNoteUpdate,
   TopicUpdate,
 } from "../types";
 
@@ -129,5 +132,20 @@ export const api = {
     update: (id: number, data: TaskUpdate) =>
       request<Task>(`/tasks/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
     remove: (id: number) => request<void>(`/tasks/${id}`, { method: "DELETE" }),
+  },
+  topicNotes: {
+    counts: () => request<Record<string, number>>("/topics/note-counts"),
+    list: (topicId: number) => request<TopicNote[]>(`/topics/${topicId}/notes`),
+    create: (topicId: number, data: TopicNoteCreate) =>
+      request<TopicNote>(`/topics/${topicId}/notes`, {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
+    update: (noteId: number, data: TopicNoteUpdate) =>
+      request<TopicNote>(`/topic-notes/${noteId}`, {
+        method: "PATCH",
+        body: JSON.stringify(data),
+      }),
+    remove: (noteId: number) => request<void>(`/topic-notes/${noteId}`, { method: "DELETE" }),
   },
 };

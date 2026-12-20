@@ -1,9 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { api } from "../api/client";
 import type { Subject, Topic } from "../types";
 import { formatElapsed } from "../utils/duration";
 import { toISODate } from "../utils/dates";
 import TopicSelect from "./TopicSelect";
+import ConfirmDialog from "./ConfirmDialog";
+import TopicNotesSheet from "./TopicNotesSheet";
+import { IconClock, IconMessage, IconPause, IconPlay, IconStop, IconX } from "./Icons";
 
 const STORAGE_KEY = "study_tracker_timer";
 
@@ -65,6 +68,11 @@ export default function StudyTimer({ subjects, topics, onSaved, onTopicCreated }
   const [now, setNow] = useState(() => Date.now());
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
+  const [notesOpen, setNotesOpen] = useState(false);
+
+  const subjectSelectId = useId();
+  const topicSelectId = useId();
 
   useEffect(() => {
     const stored = readStoredTimer();
@@ -79,8 +87,8 @@ export default function StudyTimer({ subjects, topics, onSaved, onTopicCreated }
 
   useEffect(() => {
     if (status !== "running") return;
-    const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
   }, [status]);
 
   const running = status === "running";
@@ -94,7 +102,7 @@ export default function StudyTimer({ subjects, topics, onSaved, onTopicCreated }
   function handleStart() {
     setError(null);
     if (!subjectId || !topicId) {
-      setError("Выберите предмет и тему");
+      setError("Выберите предмет и тему, чтобы запустить фокус-таймер");
       return;
     }
     const ts = Date.now();
@@ -102,7 +110,15 @@ export default function StudyTimer({ subjects, topics, onSaved, onTopicCreated }
     setAccumulatedMs(0);
     setSegmentStartedAt(ts);
     setNow(ts);
-    writeStoredTimer({ subjectId, topicId, accumulatedMs: 0, segmentStartedAt: ts, status: "running" });
+    writeStoredTimer({
+      subjectId,
+      topicId,
+      accumulatedMs: 0,
+      segmentStartedAt: ts,
+      status: "running",
+    });
+    // Automatically open the Telegram-style study notes chat for this topic!
+    setNotesOpen(true);
   }
 
   function handlePause() {
@@ -136,20 +152,32 @@ export default function StudyTimer({ subjects, topics, onSaved, onTopicCreated }
     });
   }
 
-  function handleCancel() {
+  function resetTimer() {
     setStatus("idle");
     setAccumulatedMs(0);
     setSegmentStartedAt(null);
     writeStoredTimer(null);
     setError(null);
+    setConfirmCancelOpen(false);
+    setNotesOpen(false);
+  }
+
+  function requestCancel() {
+    if (elapsedMs >= 60_000) {
+      setConfirmCancelOpen(true);
+    } else {
+      resetTimer();
+    }
   }
 
   async function handleStop() {
     if (!active || !topicId) return;
-    const finalMs = accumulatedMs + (running && segmentStartedAt ? Date.now() - segmentStartedAt : 0);
+    const finalMs =
+      accumulatedMs + (running && segmentStartedAt ? Date.now() - segmentStartedAt : 0);
     const minutes = Math.round(finalMs / 60000);
     if (minutes < 1) {
-      handleCancel();
+      setNotesOpen(false);
+      setError("Сессия короче 1 минуты — она не будет сохранена. Сбросьте или продолжайте.");
       return;
     }
     setSaving(true);
@@ -160,29 +188,45 @@ export default function StudyTimer({ subjects, topics, onSaved, onTopicCreated }
         date: toISODate(new Date()),
         hours: Math.min(24, minutes / 60),
       });
-      handleCancel();
+      resetTimer();
       onSaved();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Ошибка сохранения");
+      setNotesOpen(false);
+      setError(err instanceof Error ? err.message : "Не удалось сохранить сессию");
     } finally {
       setSaving(false);
     }
   }
 
   return (
-    <div className={`timer-card ${running ? "is-running" : ""} ${paused ? "is-paused" : ""}`}>
+    <section
+      className={`timer-bar ${running ? "is-running" : ""} ${paused ? "is-paused" : ""}`}
+      aria-label="Таймер занятия"
+    >
       {!active ? (
-        <>
+        <div className="timer-idle-row">
+          <div className="timer-badge-label">
+            <span className="timer-icon-wrap" aria-hidden="true">
+              <IconClock size={16} />
+            </span>
+            <span>Фокус-таймер</span>
+          </div>
+
           <div className="timer-selects">
             <select
+              id={subjectSelectId}
+              name="timer_subject"
+              aria-label="Предмет для таймера"
               value={subjectId}
+              disabled={subjects.length === 0}
               onChange={(e) => {
                 setSubjectId(e.target.value ? Number(e.target.value) : "");
                 setTopicId("");
+                setError(null);
               }}
             >
               <option value="" disabled>
-                Предмет
+                {subjects.length === 0 ? "Нет предметов" : "Выберите предмет…"}
               </option>
               {subjects.map((s) => (
                 <option key={s.id} value={s.id}>
@@ -191,49 +235,141 @@ export default function StudyTimer({ subjects, topics, onSaved, onTopicCreated }
               ))}
             </select>
             <TopicSelect
+              id={topicSelectId}
+              ariaLabel="Тема для таймера"
               subjectId={subjectId}
               topics={topics}
               value={topicId}
-              onChange={setTopicId}
+              onChange={(val) => {
+                setTopicId(val);
+                setError(null);
+              }}
               onTopicCreated={onTopicCreated}
-              placeholder="Тема"
+              placeholder="Выберите тему…"
               disabledPlaceholder="Сначала предмет"
             />
           </div>
-          <button className="btn btn-primary timer-start-btn" onClick={handleStart}>
-            ▶ Старт
+
+          <button
+            type="button"
+            className="btn btn-dark timer-start-btn"
+            onClick={handleStart}
+            disabled={subjects.length === 0}
+          >
+            <IconPlay size={14} />
+            <span>Старт</span>
           </button>
-        </>
+        </div>
       ) : (
-        <>
+        <div className="timer-active-row">
           <div className="timer-info">
-            <span className={`timer-dot ${paused ? "is-paused" : ""}`} />
-            <span className="timer-label">
-              {runningSubject?.name} — {runningTopic?.name}
-              {paused && <span className="timer-paused-badge"> · на паузе</span>}
-            </span>
-            <span className="timer-clock">{formatElapsed(elapsedMs)}</span>
+            <span className={`timer-dot ${paused ? "is-paused" : ""}`} aria-hidden="true" />
+            <div className="timer-meta">
+              <span className="timer-label">
+                {runningSubject?.name ?? "Предмет"}
+                <span className="timer-sep" aria-hidden="true">
+                  /
+                </span>
+                {runningTopic?.name ?? "Тема"}
+              </span>
+              <span className="timer-status-text">
+                {paused ? "На паузе" : "Идёт учебная сессия"}
+              </span>
+            </div>
           </div>
+
+          <div className="timer-clock" aria-live="off">
+            {formatElapsed(elapsedMs)}
+          </div>
+
           <div className="timer-actions">
-            <button className="btn btn-danger" onClick={handleCancel} disabled={saving}>
-              Отменить
+            {runningSubject && runningTopic ? (
+              <button
+                type="button"
+                className="btn btn-timer-secondary"
+                onClick={() => setNotesOpen(true)}
+                disabled={saving}
+              >
+                <IconMessage size={14} />
+                <span>Конспект</span>
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className="btn btn-timer-ghost"
+              onClick={requestCancel}
+              disabled={saving}
+              aria-label="Сбросить таймер"
+              title="Сбросить"
+            >
+              <IconX size={15} />
+              <span className="timer-btn-text">Сброс</span>
             </button>
             {running ? (
-              <button className="btn" onClick={handlePause} disabled={saving}>
-                ⏸ Пауза
+              <button
+                type="button"
+                className="btn btn-timer-secondary"
+                onClick={handlePause}
+                disabled={saving}
+              >
+                <IconPause size={14} />
+                <span>Пауза</span>
               </button>
             ) : (
-              <button className="btn" onClick={handleResume} disabled={saving}>
-                ▶ Продолжить
+              <button
+                type="button"
+                className="btn btn-timer-secondary"
+                onClick={handleResume}
+                disabled={saving}
+              >
+                <IconPlay size={14} />
+                <span>Продолжить</span>
               </button>
             )}
-            <button className="btn btn-primary" onClick={handleStop} disabled={saving}>
-              ⏹ Стоп
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={handleStop}
+              disabled={saving}
+            >
+              <IconStop size={13} />
+              <span>{saving ? "Сохраняем…" : "Завершить"}</span>
             </button>
           </div>
-        </>
+        </div>
       )}
-      {error && <div className="form-error timer-error">{error}</div>}
-    </div>
+
+      {error ? (
+        <div className="form-error timer-error" role="alert" aria-live="polite">
+          {error}
+        </div>
+      ) : null}
+
+      {notesOpen && active && runningSubject && runningTopic ? (
+        <TopicNotesSheet
+          subject={runningSubject}
+          topic={runningTopic}
+          liveTimer={{
+            status: status as "running" | "paused",
+            elapsedMs,
+            saving,
+            onPause: handlePause,
+            onResume: handleResume,
+            onStop: handleStop,
+          }}
+          onClose={() => setNotesOpen(false)}
+        />
+      ) : null}
+
+      {confirmCancelOpen ? (
+        <ConfirmDialog
+          title="Сбросить текущую сессию?"
+          description={`Накопленное время (${formatElapsed(elapsedMs)}) будет потеряно без сохранения.`}
+          confirmLabel="Сбросить"
+          onConfirm={resetTimer}
+          onCancel={() => setConfirmCancelOpen(false)}
+        />
+      ) : null}
+    </section>
   );
 }
