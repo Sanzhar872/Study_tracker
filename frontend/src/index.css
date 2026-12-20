@@ -2519,6 +2519,40 @@ option {
   word-break: break-word;
 }
 
+.md-underline {
+  text-decoration: underline;
+  text-underline-offset: 2.5px;
+}
+
+.md-spoiler {
+  display: inline;
+  padding: 1px 5px;
+  border-radius: 5px;
+  cursor: pointer;
+  background-color: rgba(255, 255, 255, 0.14);
+  background-image: radial-gradient(rgba(255, 255, 255, 0.32) 1px, transparent 1px);
+  background-size: 6px 6px;
+  transition: background-color 0.2s ease;
+}
+
+.md-spoiler-inner {
+  opacity: 0;
+  filter: blur(6px);
+  user-select: none;
+  transition: opacity 0.2s ease, filter 0.2s ease;
+}
+
+.md-spoiler.is-revealed {
+  background-color: rgba(135, 116, 225, 0.14);
+  background-image: none;
+}
+
+.md-spoiler.is-revealed .md-spoiler-inner {
+  opacity: 1;
+  filter: none;
+  user-select: auto;
+}
+
 .md-codeblock {
   border-radius: 10px;
   overflow: hidden;
@@ -3311,10 +3345,137 @@ option {
 }
 
 .chat-composer-wrap {
+  position: relative;
   padding: 12px 16px;
   border-top: 1px solid var(--border);
   background: var(--surface);
   flex-shrink: 0;
+}
+
+/* ---------- Telegram-style Floating Selection Format Bar ---------- */
+
+.fmt-pill-wrap {
+  position: absolute;
+  left: 16px;
+  bottom: calc(100% + 8px);
+  z-index: 30;
+  max-width: calc(100% - 32px);
+  animation: fadeSlideUp 0.14s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.chat-edit-wrap {
+  position: relative;
+}
+
+.chat-edit-wrap .fmt-pill-wrap {
+  position: static;
+  max-width: 100%;
+  margin-bottom: 4px;
+}
+
+.fmt-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 5px 6px;
+  border-radius: 14px;
+  border: 1px solid var(--border-strong);
+  background: #23232a;
+  box-shadow: var(--shadow-lg);
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.fmt-btn {
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.fmt-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.09);
+  color: var(--text);
+}
+
+.fmt-btn.is-active,
+.fmt-btn.is-active:hover:not(:disabled) {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.fmt-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.fmt-letter {
+  font-size: 15px;
+  line-height: 1;
+}
+
+.fmt-letter--bold {
+  font-weight: 800;
+}
+
+.fmt-letter--italic {
+  font-family: Georgia, "Times New Roman", serif;
+  font-style: italic;
+  font-weight: 600;
+}
+
+.fmt-letter--underline {
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.fmt-letter--strike {
+  font-weight: 500;
+  text-decoration: line-through;
+}
+
+.fmt-letter--mono {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.fmt-sep {
+  width: 1px;
+  height: 18px;
+  background: var(--border-strong);
+  margin: 0 3px;
+  flex-shrink: 0;
+}
+
+.fmt-link-form {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-left: 6px;
+}
+
+.fmt-link-input {
+  width: 220px;
+  max-width: 56vw;
+  height: 30px;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  padding: 0 4px;
+}
+
+.fmt-link-input:focus {
+  outline: none;
 }
 
 .chat-composer {

@@ -2,7 +2,7 @@ import { Fragment, useState, type ReactNode } from "react";
 import { IconCheck, IconCopy } from "./Icons";
 
 const MD_DETECT_RE =
-  /(^|\n)\s*(#{1,6}\s|```|>\s|[-*+]\s\[[ xX]\]|\|.+\|\s*\n\s*\|[-:\s|]+\|)|\*\*[^*\n]+\*\*|`[^`\n]+`|\[[^\]]+\]\(https?:\/\/[^)]+\)/;
+  /(^|\n)\s*(#{1,6}\s|```|>\s|[-*+]\s\[[ xX]\]|\|.+\|\s*\n\s*\|[-:\s|]+\|)|\*\*[^*\n]+\*\*|\+\+[^+\n]+\+\+|\|\|[^|\n]+\|\||~~[^~\n]+~~|`[^`\n]+`|\[[^\]]+\]\(https?:\/\/[^)]+\)/;
 
 export function hasMarkdownSyntax(text: string): boolean {
   return MD_DETECT_RE.test(text);
@@ -12,11 +12,12 @@ export function hasMarkdownSyntax(text: string): boolean {
 export function stripMarkdownForPreview(text: string): string {
   return text
     .replace(/```[\w-]*\n?([\s\S]*?)```/g, " [код] ")
+    .replace(/\|\|[^|\n]+\|\|/g, "•••")
     .replace(/^#{1,6}\s+/gm, "")
     .replace(/^>\s?/gm, "")
     .replace(/^\s*[-*+]\s+\[[ xX]\]\s+/gm, "• ")
     .replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, "$1")
-    .replace(/(\*\*|__|~~|\*|_)/g, "")
+    .replace(/(\*\*|__|\+\+|~~|\*|_)/g, "")
     .replace(/`([^`]+)`/g, "$1")
     .replace(/\s+/g, " ")
     .trim();
@@ -111,10 +112,36 @@ function CodeBlock({ language, code }: { language: string; code: string }) {
   );
 }
 
+function Spoiler({ children }: { children: ReactNode }) {
+  const [revealed, setRevealed] = useState(false);
+  return (
+    <span
+      role="button"
+      tabIndex={0}
+      className={`md-spoiler ${revealed ? "is-revealed" : ""}`}
+      aria-label={revealed ? "Скрыть спойлер" : "Показать спойлер"}
+      aria-pressed={revealed}
+      onClick={(e) => {
+        e.stopPropagation();
+        setRevealed((v) => !v);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          e.stopPropagation();
+          setRevealed((v) => !v);
+        }
+      }}
+    >
+      <span className="md-spoiler-inner">{children}</span>
+    </span>
+  );
+}
+
 // ---------- Inline Markdown Parser ----------
 
 const INLINE_RE =
-  /(`[^`\n]+`|\[[^\]]+\]\(https?:\/\/[^)\s]+\)|\*\*[^*\n]+\*\*|__[^_\n]+__|~~[^~\n]+~~|\*[^*\n]+\*|https?:\/\/[^\s<>()]+[^\s<>().,!?;:'")\]])/g;
+  /(`[^`\n]+`|\[[^\]]+\]\(https?:\/\/[^)\s]+\)|\|\|[^|\n]+\|\||\+\+[^+\n]+\+\+|\*\*[^*\n]+\*\*|__[^_\n]+__|~~[^~\n]+~~|\*[^*\n]+\*|https?:\/\/[^\s<>()]+[^\s<>().,!?;:'")\]])/g;
 
 function renderInline(text: string): ReactNode[] {
   const nodes: ReactNode[] = [];
@@ -152,6 +179,10 @@ function renderInline(text: string): ReactNode[] {
       } else {
         nodes.push(token);
       }
+    } else if (token.startsWith("||") && token.endsWith("||")) {
+      nodes.push(<Spoiler key={key++}>{renderInline(token.slice(2, -2))}</Spoiler>);
+    } else if (token.startsWith("++") && token.endsWith("++")) {
+      nodes.push(<u key={key++} className="md-underline">{renderInline(token.slice(2, -2))}</u>);
     } else if (
       (token.startsWith("**") && token.endsWith("**")) ||
       (token.startsWith("__") && token.endsWith("__"))

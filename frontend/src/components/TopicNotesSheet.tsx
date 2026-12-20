@@ -6,6 +6,10 @@ import { prepareScreenshotDataUrl } from "../utils/imageUpload";
 import MarkdownContent, { hasMarkdownSyntax } from "./MarkdownContent";
 import MarkdownToolbar from "./MarkdownToolbar";
 import MessageContextMenu, { type ContextMenuItem } from "./MessageContextMenu";
+import SelectionFormatBar, {
+  applyTextFormat,
+  getShortcutFormatAction,
+} from "./SelectionFormatBar";
 import {
   IconBook,
   IconCode,
@@ -128,11 +132,13 @@ export default function TopicNotesSheet({
   const [contextMenu, setContextMenu] = useState<{ note: TopicNote; x: number; y: number } | null>(
     null
   );
+  const [linkSignal, setLinkSignal] = useState(0);
 
   const titleId = useId();
   const composerId = useId();
   const searchId = useId();
   const composerRef = useRef<HTMLTextAreaElement>(null);
+  const editTextareaRef = useRef<HTMLTextAreaElement>(null);
   const mdFileInputRef = useRef<HTMLInputElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -321,6 +327,27 @@ export default function TopicNotesSheet({
   }
 
   function handleComposerKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
+    const shortcut = getShortcutFormatAction(e);
+    if (shortcut) {
+      const el = e.currentTarget;
+      const start = el.selectionStart ?? 0;
+      const end = el.selectionEnd ?? 0;
+      if (end > start) {
+        e.preventDefault();
+        if (shortcut === "link") {
+          setLinkSignal((n) => n + 1);
+          return;
+        }
+        const res = applyTextFormat(draft, start, end, shortcut);
+        setDraft(res.value);
+        requestAnimationFrame(() => {
+          el.focus();
+          el.setSelectionRange(res.start, res.end);
+        });
+        return;
+      }
+    }
+
     if (mdMode) {
       if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
         e.preventDefault();
@@ -670,7 +697,13 @@ export default function TopicNotesSheet({
                     >
                       {isEditing ? (
                         <div className="chat-edit-wrap">
+                          <SelectionFormatBar
+                            textareaRef={editTextareaRef}
+                            value={editDraft}
+                            onChange={setEditDraft}
+                          />
                           <textarea
+                            ref={editTextareaRef}
                             className="chat-edit-textarea"
                             aria-label="Редактировать заметку"
                             rows={Math.min(Math.max(editDraft.split("\n").length, 3), 14)}
@@ -791,6 +824,12 @@ export default function TopicNotesSheet({
         ) : null}
 
         <footer className="chat-composer-wrap">
+          <SelectionFormatBar
+            textareaRef={composerRef}
+            value={draft}
+            onChange={setDraft}
+            openLinkSignal={linkSignal}
+          />
           {error ? (
             <div className="form-error chat-file-error" role="alert" aria-live="polite">
               {error}
