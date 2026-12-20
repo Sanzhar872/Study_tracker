@@ -1,3 +1,4 @@
+import { memo } from "react";
 import type { EntryWithContext } from "../types";
 import { masteryTier } from "../utils/mastery";
 import { formatDuration } from "../utils/duration";
@@ -7,26 +8,27 @@ interface Props {
   onClick: () => void;
 }
 
-function sizeClass(hours: number): string {
-  if (hours < 1) return "entry-card--sm";
-  if (hours < 3) return "entry-card--md";
-  return "entry-card--lg";
-}
-
-export default function EntryCard({ entry, onClick }: Props) {
+const EntryCard = memo(function EntryCard({ entry, onClick }: Props) {
   const color = entry.topic.subject.color;
   const tier = masteryTier(entry.topic.mastery);
+
   return (
-    <div
-      className={`entry-card ${sizeClass(entry.hours)}`}
+    <button
+      type="button"
+      className="entry-card"
       style={{ "--card-color": color } as React.CSSProperties}
       onClick={onClick}
     >
+      <div className="entry-card-top">
+        <span className="entry-card-subject">{entry.topic.subject.name}</span>
+        <span className="entry-card-hours">{formatDuration(entry.hours)}</span>
+      </div>
       <div className="entry-card-topic">{entry.topic.name}</div>
-      <div className="entry-card-subject">{entry.topic.subject.name}</div>
-      <div className="entry-card-hours">{formatDuration(entry.hours)}</div>
-      <div className="entry-card-mastery" title={`${tier.label}: ${entry.topic.mastery}%`}>
-        <div className="entry-card-mastery-track">
+      <div
+        className="entry-card-mastery"
+        title={`Освоение (${tier.label}): ${entry.topic.mastery}%`}
+      >
+        <div className="entry-card-mastery-track" aria-hidden="true">
           <div
             className="entry-card-mastery-fill"
             style={{ width: `${entry.topic.mastery}%`, background: tier.color }}
@@ -36,6 +38,8 @@ export default function EntryCard({ entry, onClick }: Props) {
           {entry.topic.mastery}%
         </span>
       </div>
-    </div>
+    </button>
   );
-}
+});
+
+export default EntryCard;

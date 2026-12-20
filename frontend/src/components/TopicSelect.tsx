@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 import type { Topic } from "../types";
+import { IconCheck, IconX } from "./Icons";
 
 // Темы, созданные прямо из записи или таймера, стартуют с этого уровня освоения.
 const NEW_TOPIC_MASTERY = 25;
 const NEW_OPTION = "__new__";
 
 interface Props {
+  id?: string;
+  ariaLabel?: string;
   subjectId: number | "";
   topics: Topic[];
   value: number | "";
@@ -19,6 +22,8 @@ interface Props {
 
 /** Выбор темы с возможностью создать новую тему у выбранного предмета прямо на месте. */
 export default function TopicSelect({
+  id,
+  ariaLabel,
   subjectId,
   topics,
   value,
@@ -40,9 +45,10 @@ export default function TopicSelect({
     if (creating) inputRef.current?.focus();
   }, [creating]);
 
-  // Сменили предмет — недописанная тема больше не относится к нему.
   useEffect(() => {
-    cancel();
+    setCreating(false);
+    setName("");
+    setError(null);
   }, [subjectId]);
 
   function cancel() {
@@ -74,7 +80,6 @@ export default function TopicSelect({
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
     if (e.key === "Enter") {
-      // внутри формы Enter иначе отправит всю запись
       e.preventDefault();
       create();
     } else if (e.key === "Escape") {
@@ -90,8 +95,12 @@ export default function TopicSelect({
         <div className="topic-create-row">
           <input
             ref={inputRef}
+            id={id}
+            name="new_topic"
             type="text"
-            placeholder="Название новой темы"
+            autoComplete="off"
+            aria-label="Название новой темы"
+            placeholder="Название новой темы…"
             value={name}
             onChange={(e) => setName(e.target.value)}
             onKeyDown={handleKeyDown}
@@ -102,27 +111,36 @@ export default function TopicSelect({
             className="topic-create-btn is-ok"
             onClick={create}
             disabled={!name.trim() || saving}
+            aria-label="Создать тему"
             title="Создать тему"
           >
-            ✓
+            <IconCheck size={15} />
           </button>
           <button
             type="button"
             className="topic-create-btn"
             onClick={cancel}
             disabled={saving}
+            aria-label="Отменить создание темы"
             title="Отмена"
           >
-            ✕
+            <IconX size={15} />
           </button>
         </div>
-        {error && <div className="form-error topic-create-error">{error}</div>}
+        {error ? (
+          <div className="form-error topic-create-error" role="alert" aria-live="polite">
+            {error}
+          </div>
+        ) : null}
       </div>
     );
   }
 
   return (
     <select
+      id={id}
+      name="topic_id"
+      aria-label={ariaLabel}
       value={value}
       onChange={(e) => {
         if (e.target.value === NEW_OPTION) {

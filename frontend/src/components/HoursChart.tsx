@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { api } from "../api/client";
 import type { EntryWithContext, Subject } from "../types";
 import {
@@ -11,24 +11,30 @@ import {
   getYScale,
   SHOW_Y_LABELS,
   Y_BASE_MAX,
-  GRANULARITY_LABELS,
   type Granularity,
 } from "../utils/chartBuckets";
+import { formatDuration } from "../utils/duration";
+import { IconBarChart } from "./Icons";
 
 const MAX_SUBJECTS = 5;
-const TOTAL_COLOR = "#FF9500";
-const MIN_WIDTH = 280;
-const DEFAULT_WIDTH = 800;
+const MIN_WIDTH = 260;
+const DEFAULT_WIDTH = 680;
 const COMPACT_BREAKPOINT = 480;
-const HEIGHT = 280;
-const HEIGHT_COMPACT = 220;
-const PAD_L_WITH_LABELS = 34;
-const PAD_R = 12;
-const PAD_T = 16;
+const HEIGHT = 264;
+const HEIGHT_COMPACT = 216;
+const PAD_L_WITH_LABELS = 36;
+const PAD_R = 14;
+const PAD_T = 20;
 const PAD_B = 30;
-const BAR_RADIUS = 5;
-const BAR_FILL_RATIO = 0.58;
-const BAR_MAX_W = 56;
+const BAR_RADIUS = 7;
+const BAR_FILL_RATIO = 0.54;
+const BAR_MAX_W = 52;
+
+const SHORT_GRANULARITY_LABELS: Record<Granularity, string> = {
+  day: "7 дн",
+  week: "5 нед",
+  month: "6 мес",
+};
 
 type ViewMode = "total" | "subjects";
 
@@ -37,7 +43,6 @@ interface Props {
   refreshKey?: number;
 }
 
-// Rectangle path with rounded top corners only, flat bottom (flush with the baseline).
 function topRoundedRectPath(x: number, y: number, w: number, h: number, r: number): string {
   if (h <= 0 || w <= 0) return "";
   const radius = Math.min(r, w / 2, h);
@@ -57,14 +62,14 @@ export default function HoursChart({ subjects, refreshKey }: Props) {
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [entries, setEntries] = useState<EntryWithContext[]>([]);
   const [loading, setLoading] = useState(false);
-  const [hoverIndex, setHoverIndex] = useState<number | null>(null);
+  const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const [width, setWidth] = useState(DEFAULT_WIDTH);
+
   const wrapRef = useRef<HTMLDivElement>(null);
   const initialized = useRef(false);
+  const gradientId = useId();
   const hasSubjects = subjects.length > 0;
 
-  // Рисуем в реальных пикселях, а не в растягиваемом viewBox: иначе текст и точки
-  // сплющиваются на узких экранах и растягиваются на широких.
   useEffect(() => {
     const el = wrapRef.current;
     if (!el) return;
@@ -74,12 +79,6 @@ export default function HoursChart({ subjects, refreshKey }: Props) {
     observer.observe(el);
     return () => observer.disconnect();
   }, [hasSubjects]);
-
-  const height = width < COMPACT_BREAKPOINT ? HEIGHT_COMPACT : HEIGHT;
-  const showYLabels = SHOW_Y_LABELS[granularity];
-  const padL = showYLabels ? PAD_L_WITH_LABELS : PAD_R;
-  const plotW = width - padL - PAD_R;
-  const plotH = height - PAD_T - PAD_B;
 
   useEffect(() => {
     if (!initialized.current && subjects.length > 0) {
@@ -91,12 +90,24 @@ export default function HoursChart({ subjects, refreshKey }: Props) {
   const buckets = useMemo(() => getBuckets(granularity), [granularity]);
 
   useEffect(() => {
+    setActiveIndex(null);
+  }, [granularity, mode]);
+
+  useEffect(() => {
     const { startISO, endISO } = bucketRange(buckets);
+    let cancelled = false;
     setLoading(true);
     api.entries
       .listRange(startISO, endISO)
-      .then(setEntries)
-      .finally(() => setLoading(false));
+      .then((data) => {
+        if (!cancelled) setEntries(data);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [buckets, refreshKey]);
 
   const totalSeries = useMemo(() => aggregateTotal(entries, buckets), [entries, buckets]);
@@ -106,12 +117,37 @@ export default function HoursChart({ subjects, refreshKey }: Props) {
     [entries, buckets, selectedIds]
   );
 
-  const visibleSubjects = subjects.filter((s) => selectedIds.includes(s.id));
+  // Breakdown across ALL subjects for the selected chart period
+  const breakdown = useMemo(() => {
+    const byId = new Map<number, { subject: Subject; hours: number }>();
+    let total = 0;
+    for (const entry of entries) {
+      total += entry.hours;
+      const subj = entry.topic.subject;
+      const existing = byId.get(subj.id);
+      if (existing) {
+        existing.hours += entry.hours;
+      } else {
+        byId.set(subj.id, { subject: subj, hours: entry.hours });
+      }
+    }
+    const items = Array.from(byId.values()).sort((a, b) => b.hours - a.hours);
+    return { total, items };
+  }, [entries]);
+
+  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+  const visibleSubjects = useMemo(
+    () => subjects.filter((s) => selectedSet.has(s.id)),
+    [subjects, selectedSet]
+  );
 
   const grandTotal =
     mode === "total"
       ? totalSeries.reduce((a, b) => a + b, 0)
-      : selectedIds.reduce((sum, id) => sum + (subjectSeries[id]?.reduce((a, b) => a + b, 0) ?? 0), 0);
+      : selectedIds.reduce(
+          (sum, id) => sum + (subjectSeries[id]?.reduce((a, b) => a + b, 0) ?? 0),
+          0
+        );
 
   const yScale = useMemo(() => {
     let max = 0;
@@ -133,240 +169,385 @@ export default function HoursChart({ subjects, refreshKey }: Props) {
     });
   }
 
+  const height = width < COMPACT_BREAKPOINT ? HEIGHT_COMPACT : HEIGHT;
+  const showYLabels = SHOW_Y_LABELS[granularity];
+  const padL = showYLabels ? PAD_L_WITH_LABELS : PAD_R;
+  const plotW = width - padL - PAD_R;
+  const plotH = height - PAD_T - PAD_B;
+  const bandW = plotW / buckets.length;
+  const barW = Math.min(bandW * BAR_FILL_RATIO, BAR_MAX_W);
+
   function yForValue(v: number): number {
     return PAD_T + plotH - (v / yScale.max) * plotH;
   }
-
-  // Bars, line points, labels and hover zones all share the same bands.
-  const bandW = plotW / buckets.length;
-  const barW = Math.min(bandW * BAR_FILL_RATIO, BAR_MAX_W);
-  const baseY = yForValue(0);
 
   function bandCenterX(i: number): number {
     return padL + (i + 0.5) * bandW;
   }
 
+  const baseY = yForValue(0);
   const blockedBySelection = mode === "subjects" && selectedIds.length === 0;
+  const avgPerBucket = buckets.length > 0 ? breakdown.total / buckets.length : 0;
+
+  // Clamp tooltip position inside container so it never clips off edges
+  const tooltipLeft =
+    activeIndex !== null
+      ? Math.max(88, Math.min(width - 88, bandCenterX(activeIndex)))
+      : 0;
 
   return (
-    <div className="chart-card">
-      <div className="chart-header">
-        <h3>Время учёбы</h3>
-        <div className="chart-toggle">
-          <button
-            className={`chart-toggle-btn ${mode === "total" ? "active" : ""}`}
-            onClick={() => setMode("total")}
-          >
-            Всего
-          </button>
-          <button
-            className={`chart-toggle-btn ${mode === "subjects" ? "active" : ""}`}
-            onClick={() => setMode("subjects")}
-          >
-            По предметам
-          </button>
-        </div>
-        <div className="chart-toggle">
-          {(Object.keys(GRANULARITY_LABELS) as Granularity[]).map((g) => (
-            <button
-              key={g}
-              className={`chart-toggle-btn ${granularity === g ? "active" : ""}`}
-              onClick={() => setGranularity(g)}
-            >
-              {GRANULARITY_LABELS[g]}
-            </button>
-          ))}
-        </div>
-      </div>
+    <section className="analytics-bento" aria-label="Аналитика учёбы">
+      <div className="surface-card chart-card">
+        <div className="chart-header">
+          <div className="chart-title-group">
+            <h2 className="section-title">
+              <IconBarChart size={17} />
+              <span>Активность</span>
+            </h2>
+            {!loading && grandTotal > 0 ? (
+              <span className="chart-total-pill">{formatDuration(grandTotal)}</span>
+            ) : null}
+          </div>
 
-      {subjects.length === 0 ? (
-        <div className="empty-hint">Сначала добавь предметы на странице «Предметы и темы».</div>
-      ) : (
-        <>
-          {mode === "subjects" && (
-            <div className="chart-chips">
-              {subjects.map((s) => {
-                const active = selectedIds.includes(s.id);
-                const disabled = !active && selectedIds.length >= MAX_SUBJECTS;
-                return (
-                  <button
-                    key={s.id}
-                    type="button"
-                    className={`chart-chip ${active ? "active" : ""}`}
-                    style={{ "--chip-color": s.color } as React.CSSProperties}
-                    disabled={disabled}
-                    onClick={() => toggleSubject(s.id)}
-                    title={disabled ? "Можно выбрать не больше 5 предметов" : s.name}
-                  >
-                    <span className="chart-chip-dot" />
-                    {s.name}
-                  </button>
-                );
-              })}
-              <span className="chart-chip-count">
-                {selectedIds.length} / {MAX_SUBJECTS}
-              </span>
+          <div className="chart-controls">
+            <div className="segmented" role="group" aria-label="Режим графика">
+              <button
+                type="button"
+                className={`segmented-btn ${mode === "total" ? "is-active" : ""}`}
+                onClick={() => setMode("total")}
+              >
+                Всего
+              </button>
+              <button
+                type="button"
+                className={`segmented-btn ${mode === "subjects" ? "is-active" : ""}`}
+                onClick={() => setMode("subjects")}
+              >
+                По предметам
+              </button>
             </div>
-          )}
 
-          <div className="chart-svg-wrap" ref={wrapRef}>
-            {blockedBySelection ? (
-              <div className="chart-empty">Выбери хотя бы один предмет</div>
-            ) : loading ? (
-              <div className="chart-empty">Загрузка…</div>
-            ) : grandTotal === 0 ? (
-              <div className="chart-empty">Нет записей {EMPTY_PERIOD_LABELS[granularity]}</div>
-            ) : (
-              <svg viewBox={`0 0 ${width} ${height}`} width={width} height={height} className="chart-svg">
-                {yScale.ticks.map((hour) => {
-                  const y = yForValue(hour);
+            <div className="segmented" role="group" aria-label="Период графика">
+              {(["day", "week", "month"] as Granularity[]).map((g) => (
+                <button
+                  key={g}
+                  type="button"
+                  className={`segmented-btn ${granularity === g ? "is-active" : ""}`}
+                  onClick={() => setGranularity(g)}
+                >
+                  {SHORT_GRANULARITY_LABELS[g]}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {subjects.length === 0 ? (
+          <div className="chart-empty">
+            Сначала добавьте предметы на вкладке «Предметы и темы».
+          </div>
+        ) : (
+          <>
+            {mode === "subjects" ? (
+              <div className="chart-chips">
+                {subjects.map((s) => {
+                  const active = selectedSet.has(s.id);
+                  const disabled = !active && selectedIds.length >= MAX_SUBJECTS;
                   return (
-                    <g key={hour}>
-                      <line
-                        x1={padL}
-                        x2={width - PAD_R}
-                        y1={y}
-                        y2={y}
-                        className="chart-gridline"
-                      />
-                      {showYLabels && (
-                        <text x={padL - 8} y={y} className="chart-axis-label" textAnchor="end" dy="0.32em">
-                          {hour}
-                        </text>
-                      )}
-                    </g>
+                    <button
+                      key={s.id}
+                      type="button"
+                      className={`chart-chip ${active ? "is-active" : ""}`}
+                      style={{ "--chip-color": s.color } as React.CSSProperties}
+                      disabled={disabled}
+                      onClick={() => toggleSubject(s.id)}
+                      title={disabled ? "Можно выбрать не больше 5 предметов" : s.name}
+                    >
+                      <span className="chart-chip-dot" aria-hidden="true" />
+                      <span>{s.name}</span>
+                    </button>
                   );
                 })}
+                <span className="chart-chip-count">
+                  {selectedIds.length} / {MAX_SUBJECTS}
+                </span>
+              </div>
+            ) : null}
 
-                {buckets.map((b, i) => (
-                  <text
-                    key={b.key}
-                    x={bandCenterX(i)}
-                    y={height - PAD_B + 18}
-                    className={`chart-axis-label ${hoverIndex === i ? "is-active" : ""}`}
-                    textAnchor="middle"
-                  >
-                    {b.label}
-                  </text>
-                ))}
+            <div
+              className="chart-svg-wrap"
+              ref={wrapRef}
+              onMouseLeave={() => setActiveIndex(null)}
+            >
+              {blockedBySelection ? (
+                <div className="chart-empty">Выберите хотя бы один предмет</div>
+              ) : loading ? (
+                <div className="chart-empty" role="status" aria-live="polite">
+                  Загрузка данных…
+                </div>
+              ) : grandTotal === 0 ? (
+                <div className="chart-empty">Нет записей {EMPTY_PERIOD_LABELS[granularity]}</div>
+              ) : (
+                <svg
+                  viewBox={`0 0 ${width} ${height}`}
+                  width={width}
+                  height={height}
+                  className="chart-svg"
+                  role="img"
+                  aria-label={`График учёбы: всего ${formatDuration(grandTotal)}`}
+                >
+                  <defs>
+                    <linearGradient id={`${gradientId}-bar`} x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#4F46E5" />
+                      <stop offset="100%" stopColor="#818CF8" />
+                    </linearGradient>
+                    <linearGradient id={`${gradientId}-bar-hover`} x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#4338CA" />
+                      <stop offset="100%" stopColor="#6366F1" />
+                    </linearGradient>
+                  </defs>
 
-                {mode === "total" &&
-                  buckets.map((b, i) => {
-                    const value = totalSeries[i] ?? 0;
-                    const barX = bandCenterX(i) - barW / 2;
-                    const topY = yForValue(value);
-                    const clipId = `bar-clip-${granularity}-${i}`;
-                    const groupClass = [
-                      "chart-bar-group",
-                      hoverIndex === i ? "is-hovered" : hoverIndex !== null ? "is-dimmed" : "",
-                    ]
-                      .filter(Boolean)
-                      .join(" ");
-
+                  {yScale.ticks.map((hour) => {
+                    const y = yForValue(hour);
                     return (
-                      <g key={b.key} className={groupClass}>
-                        {value > 0 && (
-                          <>
-                            <clipPath id={clipId}>
-                              <path d={topRoundedRectPath(barX, topY, barW, baseY - topY, BAR_RADIUS)} />
-                            </clipPath>
-                            <g clipPath={`url(#${clipId})`}>
-                              <rect x={barX} y={topY} width={barW} height={Math.max(baseY - topY, 0)} fill={TOTAL_COLOR} />
-                            </g>
-                          </>
-                        )}
+                      <g key={hour}>
+                        <line
+                          x1={padL}
+                          x2={width - PAD_R}
+                          y1={y}
+                          y2={y}
+                          className={hour === 0 ? "chart-baseline" : "chart-gridline"}
+                        />
+                        {showYLabels ? (
+                          <text
+                            x={padL - 9}
+                            y={y}
+                            className="chart-axis-label"
+                            textAnchor="end"
+                            dy="0.32em"
+                          >
+                            {hour}ч
+                          </text>
+                        ) : null}
+                      </g>
+                    );
+                  })}
+
+                  {activeIndex !== null ? (
+                    <rect
+                      x={padL + activeIndex * bandW + 2}
+                      y={PAD_T}
+                      width={Math.max(bandW - 4, 0)}
+                      height={plotH}
+                      rx={8}
+                      className="chart-hover-band"
+                    />
+                  ) : null}
+
+                  {buckets.map((b, i) => (
+                    <text
+                      key={b.key}
+                      x={bandCenterX(i)}
+                      y={height - PAD_B + 18}
+                      className={`chart-axis-label ${activeIndex === i ? "is-active" : ""}`}
+                      textAnchor="middle"
+                    >
+                      {b.label}
+                    </text>
+                  ))}
+
+                  {mode === "total"
+                    ? buckets.map((b, i) => {
+                        const value = totalSeries[i] ?? 0;
+                        const barX = bandCenterX(i) - barW / 2;
+                        const topY = yForValue(value);
+                        const barH = Math.max(baseY - topY, 0);
+                        const isHovered = activeIndex === i;
+                        const isDimmed = activeIndex !== null && !isHovered;
+
+                        return (
+                          <g
+                            key={b.key}
+                            className={`chart-bar-group ${isDimmed ? "is-dimmed" : ""}`}
+                          >
+                            {value > 0 ? (
+                              <path
+                                d={topRoundedRectPath(barX, topY, barW, barH, BAR_RADIUS)}
+                                fill={
+                                  isHovered
+                                    ? `url(#${gradientId}-bar-hover)`
+                                    : `url(#${gradientId}-bar)`
+                                }
+                              />
+                            ) : (
+                              <rect
+                                x={barX}
+                                y={baseY - 3}
+                                width={barW}
+                                height={3}
+                                rx={1.5}
+                                className="chart-zero-bar"
+                              />
+                            )}
+                            <rect
+                              x={padL + i * bandW}
+                              y={PAD_T}
+                              width={bandW}
+                              height={plotH}
+                              fill="transparent"
+                              tabIndex={0}
+                              role="button"
+                              aria-label={`${b.fullLabel}: ${formatHours(value)} ч`}
+                              className="chart-hit-zone"
+                              onMouseEnter={() => setActiveIndex(i)}
+                              onFocus={() => setActiveIndex(i)}
+                              onClick={() => setActiveIndex((prev) => (prev === i ? null : i))}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter" || e.key === " ") {
+                                  e.preventDefault();
+                                  setActiveIndex(i);
+                                }
+                              }}
+                            />
+                          </g>
+                        );
+                      })
+                    : null}
+
+                  {mode === "subjects" ? (
+                    <>
+                      {visibleSubjects.map((s) => {
+                        const values = subjectSeries[s.id] ?? [];
+                        const d = values
+                          .map((v, i) => `${i === 0 ? "M" : "L"} ${bandCenterX(i)},${yForValue(v)}`)
+                          .join(" ");
+                        return (
+                          <g key={s.id}>
+                            <path d={d} className="chart-line" stroke={s.color} />
+                            {values.map((v, i) => (
+                              <circle
+                                key={i}
+                                cx={bandCenterX(i)}
+                                cy={yForValue(v)}
+                                r={activeIndex === i ? 5.5 : 3.5}
+                                fill={s.color}
+                                className="chart-point"
+                              />
+                            ))}
+                          </g>
+                        );
+                      })}
+
+                      {activeIndex !== null ? (
+                        <line
+                          x1={bandCenterX(activeIndex)}
+                          x2={bandCenterX(activeIndex)}
+                          y1={PAD_T}
+                          y2={height - PAD_B}
+                          className="chart-crosshair"
+                        />
+                      ) : null}
+
+                      {buckets.map((b, i) => (
                         <rect
+                          key={b.key}
                           x={padL + i * bandW}
                           y={PAD_T}
                           width={bandW}
                           height={plotH}
                           fill="transparent"
-                          onMouseEnter={() => setHoverIndex(i)}
-                          onMouseLeave={() => setHoverIndex(null)}
+                          tabIndex={0}
+                          role="button"
+                          aria-label={`${b.fullLabel}`}
+                          className="chart-hit-zone"
+                          onMouseEnter={() => setActiveIndex(i)}
+                          onFocus={() => setActiveIndex(i)}
+                          onClick={() => setActiveIndex((prev) => (prev === i ? null : i))}
                         />
-                      </g>
-                    );
-                  })}
+                      ))}
+                    </>
+                  ) : null}
+                </svg>
+              )}
 
-                {mode === "subjects" && (
-                  <>
-                    {visibleSubjects.map((s) => {
-                      const values = subjectSeries[s.id] ?? [];
-                      const d = values
-                        .map((v, i) => `${i === 0 ? "M" : "L"} ${bandCenterX(i)},${yForValue(v)}`)
-                        .join(" ");
-                      return (
-                        <g key={s.id}>
-                          <path d={d} className="chart-line" stroke={s.color} />
-                          {values.map((v, i) => (
-                            <circle
-                              key={i}
-                              cx={bandCenterX(i)}
-                              cy={yForValue(v)}
-                              r={hoverIndex === i ? 5 : 3}
-                              fill={s.color}
-                              className="chart-point"
-                            />
-                          ))}
-                        </g>
-                      );
-                    })}
-
-                    {hoverIndex !== null && (
-                      <line
-                        x1={bandCenterX(hoverIndex)}
-                        x2={bandCenterX(hoverIndex)}
-                        y1={PAD_T}
-                        y2={height - PAD_B}
-                        className="chart-crosshair"
-                      />
-                    )}
-
-                    {buckets.map((_, i) => (
-                      <rect
-                        key={i}
-                        x={padL + i * bandW}
-                        y={PAD_T}
-                        width={bandW}
-                        height={plotH}
-                        fill="transparent"
-                        onMouseEnter={() => setHoverIndex(i)}
-                        onMouseLeave={() => setHoverIndex(null)}
-                      />
-                    ))}
-                  </>
-                )}
-              </svg>
-            )}
-
-            {hoverIndex !== null && !blockedBySelection && grandTotal > 0 && (
-              <div
-                className="chart-tooltip"
-                style={{
-                  left: bandCenterX(hoverIndex),
-                }}
-              >
-                <div className="chart-tooltip-title">{buckets[hoverIndex].fullLabel}</div>
-                {mode === "total" ? (
-                  <div className="chart-tooltip-total">
-                    {formatHours(totalSeries[hoverIndex] ?? 0)} ч всего
-                  </div>
-                ) : (
-                  visibleSubjects.map((s) => (
-                    <div key={s.id} className="chart-tooltip-row">
-                      <span className="chart-chip-dot" style={{ background: s.color }} />
-                      <span className="chart-tooltip-name">{s.name}</span>
-                      <span className="chart-tooltip-value">
-                        {formatHours(subjectSeries[s.id]?.[hoverIndex] ?? 0)} ч
-                      </span>
+              {activeIndex !== null && !blockedBySelection && grandTotal > 0 ? (
+                <div className="chart-tooltip" style={{ left: tooltipLeft }}>
+                  <div className="chart-tooltip-title">{buckets[activeIndex].fullLabel}</div>
+                  {mode === "total" ? (
+                    <div className="chart-tooltip-total">
+                      {formatDuration(totalSeries[activeIndex] ?? 0)}
                     </div>
-                  ))
-                )}
-              </div>
-            )}
+                  ) : (
+                    visibleSubjects.map((s) => (
+                      <div key={s.id} className="chart-tooltip-row">
+                        <span className="chart-chip-dot" style={{ background: s.color }} />
+                        <span className="chart-tooltip-name">{s.name}</span>
+                        <span className="chart-tooltip-value">
+                          {formatHours(subjectSeries[s.id]?.[activeIndex] ?? 0)}&nbsp;ч
+                        </span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              ) : null}
+            </div>
+          </>
+        )}
+      </div>
+
+      <aside className="surface-card breakdown-card" aria-label="Распределение по предметам">
+        <div className="breakdown-header">
+          <h2 className="section-title">По предметам</h2>
+          <span className="breakdown-period">{SHORT_GRANULARITY_LABELS[granularity]}</span>
+        </div>
+
+        {breakdown.items.length === 0 ? (
+          <div className="breakdown-empty">
+            Здесь появится доля времени по каждому предмету за выбранный период.
           </div>
-        </>
-      )}
-    </div>
+        ) : (
+          <ul className="breakdown-list">
+            {breakdown.items.map(({ subject, hours }) => {
+              const pct = breakdown.total > 0 ? Math.round((hours / breakdown.total) * 100) : 0;
+              return (
+                <li key={subject.id} className="breakdown-item">
+                  <div className="breakdown-row">
+                    <span className="breakdown-name-wrap">
+                      <span
+                        className="breakdown-dot"
+                        style={{ background: subject.color }}
+                        aria-hidden="true"
+                      />
+                      <span className="breakdown-name">{subject.name}</span>
+                    </span>
+                    <span className="breakdown-metrics">
+                      <strong>{formatDuration(hours)}</strong>
+                      <span className="breakdown-pct">{pct}%</span>
+                    </span>
+                  </div>
+                  <div className="breakdown-track" aria-hidden="true">
+                    <div
+                      className="breakdown-fill"
+                      style={{ width: `${pct}%`, background: subject.color }}
+                    />
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+
+        <footer className="breakdown-footer">
+          <div className="breakdown-stat">
+            <span>Среднее</span>
+            <strong>{avgPerBucket > 0 ? formatDuration(avgPerBucket) : "0 мин"}</strong>
+          </div>
+          <div className="breakdown-stat">
+            <span>Всего за период</span>
+            <strong>{breakdown.total > 0 ? formatDuration(breakdown.total) : "0 мин"}</strong>
+          </div>
+        </footer>
+      </aside>
+    </section>
   );
 }
