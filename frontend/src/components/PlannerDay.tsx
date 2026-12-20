@@ -1,113 +1,125 @@
-import { useEffect, useRef, useState } from "react";
+import { memo } from "react";
 import type { Task } from "../types";
-import { formatDayLabel } from "../utils/dates";
+import { formatDayLabel, formatWeekdayShort } from "../utils/dates";
+import { hasMarkdownSyntax, stripMarkdownForPreview } from "./MarkdownContent";
+import { IconCheck, IconMaximize, IconPlus } from "./Icons";
+
+const MAX_VISIBLE_PREVIEWS = 4;
 
 interface Props {
   date: Date;
   isToday: boolean;
   tasks: Task[];
-  onAdd: (text: string) => Promise<void>;
+  isSingleView: boolean;
+  onOpenChat: () => void;
   onToggle: (task: Task) => void;
-  onDelete: (task: Task) => void;
 }
 
-export default function PlannerDay({ date, isToday, tasks, onAdd, onToggle, onDelete }: Props) {
-  const [adding, setAdding] = useState(false);
-  const [text, setText] = useState("");
-  const [saving, setSaving] = useState(false);
-  const inputRef = useRef<HTMLTextAreaElement>(null);
+const PlannerDay = memo(function PlannerDay({
+  date,
+  isToday,
+  tasks,
+  isSingleView,
+  onOpenChat,
+  onToggle,
+}: Props) {
+  const doneCount = tasks.reduce((sum, t) => sum + (t.done ? 1 : 0), 0);
+  const fullLabel = formatDayLabel(date);
 
-  useEffect(() => {
-    if (adding) inputRef.current?.focus();
-  }, [adding]);
-
-  const doneCount = tasks.filter((t) => t.done).length;
-
-  function close() {
-    setAdding(false);
-    setText("");
-  }
-
-  async function submit() {
-    const value = text.trim();
-    if (!value || saving) return;
-    setSaving(true);
-    try {
-      await onAdd(value);
-      setText("");
-      inputRef.current?.focus();
-    } catch {
-      // ошибку показывает страница, текст оставляем, чтобы не потерять
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      submit();
-    } else if (e.key === "Escape") {
-      close();
-    }
-  }
+  const visibleTasks = isSingleView ? tasks : tasks.slice(0, MAX_VISIBLE_PREVIEWS);
+  const hiddenCount = tasks.length - visibleTasks.length;
 
   return (
-    <div className={`day-column ${isToday ? "is-today" : ""}`}>
-      <div className="day-header">
-        <span className="day-header-label">{formatDayLabel(date)}</span>
+    <section
+      className={`day-column planner-day ${isToday ? "is-today" : ""}`}
+      aria-label={fullLabel}
+    >
+      <header className="day-header">
         <button
-          className="day-add-btn"
-          onClick={() => (adding ? close() : setAdding(true))}
-          title="Добавить дело"
+          type="button"
+          className="day-header-trigger"
+          onClick={onOpenChat}
+          aria-label={`Открыть чат за ${fullLabel}`}
         >
-          +
+          <span className="day-weekday">{formatWeekdayShort(date)}</span>
+          <span className={`day-num ${isToday ? "is-today" : ""}`}>{date.getDate()}</span>
         </button>
-      </div>
 
-      {adding && (
-        <div className="task-add">
-          <textarea
-            ref={inputRef}
-            className="task-add-input"
-            placeholder="Что нужно сделать?"
-            value={text}
-            rows={2}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={handleKeyDown}
-          />
-          <div className="task-add-actions">
-            <button className="btn" onClick={close}>
-              Отмена
-            </button>
-            <button className="btn btn-primary" onClick={submit} disabled={!text.trim() || saving}>
-              Добавить
-            </button>
-          </div>
-        </div>
+        <button
+          type="button"
+          className="day-add-btn"
+          onClick={onOpenChat}
+          aria-label={`Открыть или добавить заметку на ${fullLabel}`}
+          title={tasks.length > 0 ? "Развернуть чат дня" : "Написать в день"}
+        >
+          {tasks.length > 0 ? <IconMaximize size={13} /> : <IconPlus size={14} />}
+        </button>
+      </header>
+
+      {tasks.length > 0 ? (
+        <ul className="task-list">
+          {visibleTasks.map((task) => {
+            const preview = stripMarkdownForPreview(task.text);
+            const isMd = hasMarkdownSyntax(task.text);
+            return (
+              <li key={task.id} className={`task-preview-item ${task.done ? "is-done" : ""}`}>
+                <label className="task-preview-check">
+                  <input
+                    type="checkbox"
+                    checked={task.done}
+                    onChange={() => onToggle(task)}
+                    aria-label={
+                      task.done ? `Снять отметку: ${preview}` : `Выполнить: ${preview}`
+                    }
+                  />
+                  <span className="task-checkbox-ui" aria-hidden="true">
+                    {task.done ? <IconCheck size={12} strokeWidth={2.5} /> : null}
+                  </span>
+                </label>
+
+                <button
+                  type="button"
+                  className="task-preview-btn"
+                  onClick={onOpenChat}
+                  title="Открыть полностью"
+                >
+                  <span className="task-preview-text">
+                    {isMd ? <span className="task-md-badge">MD</span> : null}
+                    {preview}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <button
+          type="button"
+          className="day-empty-trigger"
+          onClick={onOpenChat}
+          aria-label={`Написать первую заметку на ${fullLabel}`}
+        >
+          <IconPlus size={14} />
+          <span>Написать…</span>
+        </button>
       )}
 
-      <ul className="task-list">
-        {tasks.map((task) => (
-          <li key={task.id} className={`task-item ${task.done ? "is-done" : ""}`}>
-            <label className="task-check">
-              <input type="checkbox" checked={task.done} onChange={() => onToggle(task)} />
-              <span className="task-text">{task.text}</span>
-            </label>
-            <button className="task-delete" onClick={() => onDelete(task)} title="Удалить">
-              ×
-            </button>
-          </li>
-        ))}
-      </ul>
+      {hiddenCount > 0 ? (
+        <button type="button" className="day-more-btn" onClick={onOpenChat}>
+          Ещё {hiddenCount} · открыть чат
+        </button>
+      ) : null}
 
-      {tasks.length === 0 && !adding && <div className="task-empty">Нет дел</div>}
-
-      {tasks.length > 0 && (
-        <div className="day-total">
-          Выполнено: <strong>{doneCount} / {tasks.length}</strong>
-        </div>
-      )}
-    </div>
+      {tasks.length > 0 ? (
+        <button type="button" className="day-total day-total--btn" onClick={onOpenChat}>
+          <span>Открыть чат</span>
+          <strong>
+            {doneCount} / {tasks.length}
+          </strong>
+        </button>
+      ) : null}
+    </section>
   );
-}
+});
+
+export default PlannerDay;
