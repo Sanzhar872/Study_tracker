@@ -2120,7 +2120,7 @@ option {
 
 .chat-sheet {
   position: relative;
-  width: min(1040px, 94vw);
+  width: min(700px, 94vw);
   max-width: 100%;
   height: min(92dvh, 880px);
   display: flex;
@@ -3382,6 +3382,19 @@ option {
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--text-muted);
+}
+
+.md-live-preview-hint {
+  font-size: 10.5px;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--text-muted);
+  opacity: 0.75;
+}
+
+.md-live-preview-body {
+  cursor: text;
 }
 
 .md-live-preview-close {

@@ -3,6 +3,7 @@ import { api } from "../api/client";
 import type { Subject, Topic, TopicNote } from "../types";
 import { formatElapsed } from "../utils/duration";
 import { prepareScreenshotDataUrl } from "../utils/imageUpload";
+import { jumpToTextareaFromPreviewClick } from "../utils/previewCursorMap";
 import MarkdownContent, { hasMarkdownSyntax } from "./MarkdownContent";
 import MarkdownToolbar from "./MarkdownToolbar";
 import MessageContextMenu, { type ContextMenuItem } from "./MessageContextMenu";
@@ -713,9 +714,25 @@ export default function TopicNotesSheet({
                           {editDraft.trim() && hasMarkdownSyntax(editDraft) ? (
                             <div className="md-live-preview-card">
                               <div className="md-live-preview-head">
-                                <span>Предпросмотр</span>
+                                <span>
+                                  Предпросмотр{" "}
+                                  <span className="md-live-preview-hint">
+                                    · клик ставит курсор
+                                  </span>
+                                </span>
                               </div>
-                              <MarkdownContent text={editDraft} />
+                              <div
+                                className="md-live-preview-body"
+                                onClick={(e) =>
+                                  jumpToTextareaFromPreviewClick(
+                                    e,
+                                    editDraft,
+                                    editTextareaRef.current
+                                  )
+                                }
+                              >
+                                <MarkdownContent text={editDraft} />
+                              </div>
                             </div>
                           ) : null}
                           <SelectionFormatBar
@@ -896,7 +913,10 @@ export default function TopicNotesSheet({
           {showLivePreview ? (
             <div className="md-live-preview-card" aria-label="Предпросмотр перед отправкой">
               <div className="md-live-preview-head">
-                <span>Предпросмотр</span>
+                <span>
+                  Предпросмотр{" "}
+                  <span className="md-live-preview-hint">· клик ставит курсор</span>
+                </span>
                 <button
                   type="button"
                   className="md-live-preview-close"
@@ -910,7 +930,14 @@ export default function TopicNotesSheet({
                   <IconX size={13} />
                 </button>
               </div>
-              <MarkdownContent text={draft} />
+              <div
+                className="md-live-preview-body"
+                onClick={(e) =>
+                  jumpToTextareaFromPreviewClick(e, draft, composerRef.current)
+                }
+              >
+                <MarkdownContent text={draft} />
+              </div>
             </div>
           ) : null}
 
