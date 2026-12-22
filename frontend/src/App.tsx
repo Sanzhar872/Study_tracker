@@ -4,10 +4,12 @@ import ManagePage from "./pages/ManagePage";
 import PlannerPage from "./pages/PlannerPage";
 import AuthPage from "./pages/AuthPage";
 import ServerGate from "./components/ServerGate";
+import McpConnectModal from "./components/McpConnectModal";
 import {
   IconBook,
   IconCalendar,
   IconChecklist,
+  IconCode,
   IconLogo,
   IconLogout,
 } from "./components/Icons";
@@ -45,6 +47,7 @@ function AppContent() {
   const [page, setPage] = useState<Page>(readInitialPage);
   const [user, setUser] = useState<User | null>(null);
   const [checkingSession, setCheckingSession] = useState(true);
+  const [mcpModalOpen, setMcpModalOpen] = useState(false);
 
   const navigate = useCallback((nextPage: Page) => {
     setPage(nextPage);
@@ -133,6 +136,16 @@ function AppContent() {
           </nav>
 
           <div className="topbar-account">
+            <button
+              type="button"
+              className="mcp-nav-btn"
+              onClick={() => setMcpModalOpen(true)}
+              aria-label="Подключить Claude через MCP"
+              title="Подключить Claude (MCP)"
+            >
+              <IconCode size={15} />
+              <span>MCP</span>
+            </button>
             <div className="account-badge" title={user.email}>
               <span className="account-avatar" aria-hidden="true">
                 {userInitials(user.email)}
@@ -175,6 +188,7 @@ function AppContent() {
           );
         })}
       </nav>
+      {mcpModalOpen ? <McpConnectModal onClose={() => setMcpModalOpen(false)} /> : null}
     </div>
   );
 }

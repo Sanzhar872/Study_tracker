@@ -4,6 +4,7 @@ import type {
   EntryCreate,
   EntryUpdate,
   EntryWithContext,
+  McpConfig,
   Subject,
   SubjectCreate,
   SubjectUpdate,
@@ -18,7 +19,7 @@ import type {
   TopicUpdate,
 } from "../types";
 
-const BASE_URL = import.meta.env.VITE_API_URL ?? `http://${window.location.hostname}:8000`;
+export const BASE_URL = import.meta.env.VITE_API_URL ?? `http://${window.location.hostname}:8000`;
 const TOKEN_KEY = "study_tracker_token";
 
 export function getToken(): string | null {
@@ -97,6 +98,7 @@ export const api = {
         body: JSON.stringify({ email, password }),
       }),
     me: () => request<AuthResponse["user"]>("/auth/me"),
+    mcpConfig: () => request<McpConfig>("/auth/mcp-config"),
   },
   subjects: {
     list: () => request<Subject[]>("/subjects"),

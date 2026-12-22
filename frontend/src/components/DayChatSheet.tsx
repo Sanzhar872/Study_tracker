@@ -2,7 +2,10 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { Task } from "../types";
 import { formatFullDay } from "../utils/dates";
 import { jumpToTextareaFromPreviewClick } from "../utils/previewCursorMap";
-import MarkdownContent, { hasMarkdownSyntax } from "./MarkdownContent";
+import MarkdownContent, {
+  hasMarkdownSyntax,
+  stripMarkdownForPreview,
+} from "./MarkdownContent";
 import MarkdownToolbar from "./MarkdownToolbar";
 import MessageContextMenu, { type ContextMenuItem } from "./MessageContextMenu";
 import SelectionFormatBar, {
@@ -99,8 +102,6 @@ export default function DayChatSheet({
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [editingId, setEditingId] = useState<number | null>(null);
-  const [editDraft, setEditDraft] = useState("");
-  const [savingEdit, setSavingEdit] = useState(false);
   const [rawSourceIds, setRawSourceIds] = useState<Set<number>>(() => new Set());
   const [dragOver, setDragOver] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
@@ -111,7 +112,7 @@ export default function DayChatSheet({
   const composerId = useId();
   const searchId = useId();
   const composerRef = useRef<HTMLTextAreaElement>(null);
-  const editTextareaRef = useRef<HTMLTextAreaElement>(null);
+  const savedDraftBeforeEditRef = useRef<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const feedEndRef = useRef<HTMLDivElement>(null);
@@ -140,6 +141,8 @@ export default function DayChatSheet({
       }
       if (editingId !== null) {
         setEditingId(null);
+        setDraft(savedDraftBeforeEditRef.current ?? "");
+        savedDraftBeforeEditRef.current = null;
         return;
       }
       if (searchOpen) {
@@ -173,6 +176,10 @@ export default function DayChatSheet({
 
   useEffect(() => {
     feedEndRef.current?.scrollIntoView({ behavior: "auto", block: "end" });
+    if (savedDraftBeforeEditRef.current !== null) {
+      setDraft(savedDraftBeforeEditRef.current);
+      savedDraftBeforeEditRef.current = null;
+    }
     setEditingId(null);
     setContextMenu(null);
     setSearchQuery("");
@@ -185,7 +192,13 @@ export default function DayChatSheet({
     }
   }, [draft]);
 
+  const editingTask = useMemo(
+    () => (editingId === null ? null : tasks.find((t) => t.id === editingId) ?? null),
+    [editingId, tasks]
+  );
+
   const showLivePreview =
+    editingTask === null &&
     Boolean(draft.trim()) &&
     ((mdMode && previewDraft) || (hasMarkdownSyntax(draft) && !previewDismissed));
   const filteredTasks = useMemo(() => {
@@ -225,9 +238,35 @@ export default function DayChatSheet({
     }
   }
 
+  function cancelEdit() {
+    setEditingId(null);
+    setDraft(savedDraftBeforeEditRef.current ?? "");
+    savedDraftBeforeEditRef.current = null;
+  }
+
   async function handleSend() {
     const value = draft.trim();
     if (!value || sending) return;
+
+    if (editingTask) {
+      if (value === editingTask.text) {
+        cancelEdit();
+        return;
+      }
+      setSending(true);
+      setFileError(null);
+      try {
+        await onUpdateText(editingTask, value);
+        cancelEdit();
+        composerRef.current?.focus();
+      } catch {
+        // keep edited text in composer on error
+      } finally {
+        setSending(false);
+      }
+      return;
+    }
+
     setSending(true);
     setFileError(null);
     try {
@@ -302,24 +341,29 @@ export default function DayChatSheet({
   }
 
   function startEdit(task: Task) {
+    if (editingId === null) {
+      savedDraftBeforeEditRef.current = draft;
+    }
     setEditingId(task.id);
-    setEditDraft(task.text);
-  }
-
-  async function saveEdit(task: Task) {
-    const trimmed = editDraft.trim();
-    if (!trimmed || savingEdit) return;
-    if (trimmed === task.text) {
-      setEditingId(null);
-      return;
-    }
-    setSavingEdit(true);
-    try {
-      await onUpdateText(task, trimmed);
-      setEditingId(null);
-    } finally {
-      setSavingEdit(false);
-    }
+    setDraft(task.text);
+    setPreviewDraft(false);
+    setPreviewDismissed(false);
+    setRawSourceIds((prev) => {
+      if (!prev.has(task.id)) return prev;
+      const next = new Set(prev);
+      next.delete(task.id);
+      return next;
+    });
+    requestAnimationFrame(() => {
+      const el = composerRef.current;
+      if (el) {
+        el.focus();
+        el.setSelectionRange(task.text.length, task.text.length);
+      }
+      document
+        .querySelector('[data-editing-bubble="true"]')
+        ?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    });
   }
 
   function handleBubbleContextMenu(e: React.MouseEvent, task: Task) {
@@ -545,17 +589,19 @@ export default function DayChatSheet({
             <ul className="chat-messages">
               {filteredTasks.map((task) => {
                 const isEditing = editingId === task.id;
-                const isMd = hasMarkdownSyntax(task.text);
-                const showRaw = rawSourceIds.has(task.id);
+                const displayText = isEditing ? draft : task.text;
+                const isMd = hasMarkdownSyntax(displayText);
+                const showRaw = !isEditing && rawSourceIds.has(task.id);
                 const isMenuTarget = contextMenu?.task.id === task.id;
-                const urls = extractUrls(task.text);
+                const urls = extractUrls(displayText);
                 const timestamp = formatMessageTime(task.created_at);
 
                 return (
                   <li
                     key={task.id}
-                    tabIndex={isEditing ? undefined : 0}
-                    className={`chat-bubble ${task.done ? "is-done" : ""} ${isMd ? "is-markdown" : ""} ${isMenuTarget ? "is-menu-target" : ""}`}
+                    tabIndex={0}
+                    data-editing-bubble={isEditing ? "true" : undefined}
+                    className={`chat-bubble ${task.done ? "is-done" : ""} ${isMd ? "is-markdown" : ""} ${isMenuTarget ? "is-menu-target" : ""} ${isEditing ? "is-editing-target" : ""}`}
                     onContextMenu={(e) => handleBubbleContextMenu(e, task)}
                     onPointerDown={(e) => handleBubblePointerDown(e, task)}
                     onPointerMove={handleBubblePointerMove}
@@ -569,144 +615,94 @@ export default function DayChatSheet({
                       }
                     }}
                   >
-                    {isEditing ? (
-                      <div className="chat-edit-wrap">
-                        {editDraft.trim() && hasMarkdownSyntax(editDraft) ? (
-                          <div className="md-live-preview-card">
-                            <div className="md-live-preview-head">
-                              <span>
-                                Предпросмотр{" "}
-                                <span className="md-live-preview-hint">
-                                  · клик ставит курсор
-                                </span>
-                              </span>
-                            </div>
-                            <div
-                              className="md-live-preview-body"
-                              onClick={(e) =>
-                                jumpToTextareaFromPreviewClick(
-                                  e,
-                                  editDraft,
-                                  editTextareaRef.current
-                                )
-                              }
-                            >
-                              <MarkdownContent text={editDraft} />
-                            </div>
+                    <div className="chat-bubble-body">
+                      <label className="chat-bubble-check">
+                        <input
+                          type="checkbox"
+                          checked={task.done}
+                          onChange={() => onToggle(task)}
+                          aria-label={
+                            task.done ? "Снять отметку выполнения" : "Отметить выполненным"
+                          }
+                        />
+                        <span className="task-checkbox-ui" aria-hidden="true">
+                          {task.done ? <IconCheck size={12} strokeWidth={2.5} /> : null}
+                        </span>
+                      </label>
+
+                      <div className="chat-bubble-content">
+                        {showRaw ? (
+                          <pre className="md-raw-source">
+                            <code>{displayText}</code>
+                          </pre>
+                        ) : (
+                          <div
+                            className={`chat-bubble-text ${isEditing ? "is-live-edit-preview" : ""}`}
+                            onClick={
+                              isEditing
+                                ? (e) =>
+                                    jumpToTextareaFromPreviewClick(
+                                      e,
+                                      draft,
+                                      composerRef.current
+                                    )
+                                : undefined
+                            }
+                            title={
+                              isEditing
+                                ? "Нажмите на текст, чтобы поставить курсор в это место"
+                                : undefined
+                            }
+                          >
+                            {isEditing && !displayText.trim() ? (
+                              <span className="chat-edit-empty">Пустое сообщение…</span>
+                            ) : (
+                              <MarkdownContent text={displayText} />
+                            )}
+                          </div>
+                        )}
+
+                        {!showRaw && urls.length > 0 ? (
+                          <div className="chat-link-cards">
+                            {urls.slice(0, 2).map((url) => (
+                              <a
+                                key={url}
+                                href={url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="chat-link-card"
+                              >
+                                <div className="chat-link-card-body">
+                                  <span className="chat-link-card-host">
+                                    {getHostname(url)}
+                                  </span>
+                                  <span className="chat-link-card-url">{url}</span>
+                                </div>
+                                <IconExternalLink size={14} className="chat-link-card-ico" />
+                              </a>
+                            ))}
                           </div>
                         ) : null}
-                        <SelectionFormatBar
-                          textareaRef={editTextareaRef}
-                          value={editDraft}
-                          onChange={setEditDraft}
-                        />
-                        <textarea
-                          ref={editTextareaRef}
-                          className="chat-edit-textarea"
-                          aria-label="Редактировать запись"
-                          rows={Math.min(Math.max(editDraft.split("\n").length, 3), 14)}
-                          value={editDraft}
-                          onChange={(e) => setEditDraft(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
-                              e.preventDefault();
-                              saveEdit(task);
-                            } else if (e.key === "Escape") {
-                              e.stopPropagation();
-                              setEditingId(null);
-                            }
-                          }}
-                        />
-                        <div className="chat-edit-actions">
-                          <span className="chat-edit-hint">Ctrl+Enter — сохранить</span>
-                          <div className="chat-edit-btns">
-                            <button
-                              type="button"
-                              className="btn btn-sm"
-                              onClick={() => setEditingId(null)}
-                              disabled={savingEdit}
-                            >
-                              Отмена
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn-sm btn-primary"
-                              onClick={() => saveEdit(task)}
-                              disabled={!editDraft.trim() || savingEdit}
-                            >
-                              {savingEdit ? "Сохраняем…" : "Сохранить"}
-                            </button>
-                          </div>
-                        </div>
                       </div>
-                    ) : (
-                      <>
-                        <div className="chat-bubble-body">
-                          <label className="chat-bubble-check">
-                            <input
-                              type="checkbox"
-                              checked={task.done}
-                              onChange={() => onToggle(task)}
-                              aria-label={
-                                task.done ? "Снять отметку выполнения" : "Отметить выполненным"
-                              }
-                            />
-                            <span className="task-checkbox-ui" aria-hidden="true">
-                              {task.done ? <IconCheck size={12} strokeWidth={2.5} /> : null}
-                            </span>
-                          </label>
+                    </div>
 
-                          <div className="chat-bubble-content">
-                            {showRaw ? (
-                              <pre className="md-raw-source">
-                                <code>{task.text}</code>
-                              </pre>
-                            ) : (
-                              <div className="chat-bubble-text">
-                                <MarkdownContent text={task.text} />
-                              </div>
-                            )}
-
-                            {!showRaw && urls.length > 0 ? (
-                              <div className="chat-link-cards">
-                                {urls.slice(0, 2).map((url) => (
-                                  <a
-                                    key={url}
-                                    href={url}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="chat-link-card"
-                                  >
-                                    <div className="chat-link-card-body">
-                                      <span className="chat-link-card-host">
-                                        {getHostname(url)}
-                                      </span>
-                                      <span className="chat-link-card-url">{url}</span>
-                                    </div>
-                                    <IconExternalLink size={14} className="chat-link-card-ico" />
-                                  </a>
-                                ))}
-                              </div>
-                            ) : null}
-                          </div>
-                        </div>
-
-                        <div className="chat-bubble-meta-row">
-                          {isMd ? <span className="task-md-badge">MD</span> : null}
-                          {task.done ? (
-                            <span className="chat-done-tag">
-                              <IconCheck size={11} strokeWidth={2.6} />
-                              <span>Готово</span>
-                            </span>
-                          ) : null}
-                          {timestamp ? (
-                            <time className="chat-time" dateTime={task.created_at}>
-                              {timestamp}
-                            </time>
-                          ) : null}
-                        </div>
-                      </>
-                    )}
+                    <div className="chat-bubble-meta-row">
+                      {isEditing ? (
+                        <span className="chat-editing-tag">Редактируется</span>
+                      ) : null}
+                      {isMd ? <span className="task-md-badge">MD</span> : null}
+                      {task.done ? (
+                        <span className="chat-done-tag">
+                          <IconCheck size={11} strokeWidth={2.6} />
+                          <span>Готово</span>
+                        </span>
+                      ) : null}
+                      {timestamp ? (
+                        <time className="chat-time" dateTime={task.created_at}>
+                          {timestamp}
+                        </time>
+                      ) : null}
+                    </div>
                   </li>
                 );
               })}
@@ -745,6 +741,30 @@ export default function DayChatSheet({
                 aria-label="Очистить загруженный файл"
               >
                 <IconX size={13} />
+              </button>
+            </div>
+          ) : null}
+
+          {editingTask ? (
+            <div className="chat-editing-banner" role="status">
+              <div className="chat-editing-banner-ico" aria-hidden="true">
+                <IconEdit size={15} />
+              </div>
+              <div className="chat-editing-banner-body">
+                <span className="chat-editing-banner-title">Редактирование сообщения</span>
+                <span className="chat-editing-banner-preview">
+                  {stripMarkdownForPreview(editingTask.text) || editingTask.text}
+                </span>
+              </div>
+              <button
+                type="button"
+                className="chat-editing-banner-close"
+                onClick={cancelEdit}
+                disabled={sending}
+                aria-label="Отменить редактирование"
+                title="Отменить (Esc)"
+              >
+                <IconX size={15} />
               </button>
             </div>
           ) : null}
@@ -879,10 +899,18 @@ export default function DayChatSheet({
               className="chat-send-btn"
               onClick={handleSend}
               disabled={!draft.trim() || sending}
-              aria-label="Отправить запись"
-              title={mdMode ? "Отправить (Ctrl+Enter)" : "Отправить (Enter)"}
+              aria-label={editingTask ? "Сохранить изменения" : "Отправить запись"}
+              title={
+                editingTask
+                  ? mdMode
+                    ? "Сохранить (Ctrl+Enter)"
+                    : "Сохранить (Enter)"
+                  : mdMode
+                    ? "Отправить (Ctrl+Enter)"
+                    : "Отправить (Enter)"
+              }
             >
-              <IconSend size={16} />
+              {editingTask ? <IconCheck size={17} strokeWidth={2.4} /> : <IconSend size={16} />}
             </button>
           </div>
         </footer>

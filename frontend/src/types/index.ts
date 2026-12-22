@@ -74,3 +74,9 @@ export interface TopicNoteUpdate {
   content?: string;
   is_markdown?: boolean;
 }
+
+export interface McpConfig {
+  token: string;
+  mcp_path: string;
+  expires_days: number;
+}

@@ -4,7 +4,10 @@ import type { Subject, Topic, TopicNote } from "../types";
 import { formatElapsed } from "../utils/duration";
 import { prepareScreenshotDataUrl } from "../utils/imageUpload";
 import { jumpToTextareaFromPreviewClick } from "../utils/previewCursorMap";
-import MarkdownContent, { hasMarkdownSyntax } from "./MarkdownContent";
+import MarkdownContent, {
+  hasMarkdownSyntax,
+  stripMarkdownForPreview,
+} from "./MarkdownContent";
 import MarkdownToolbar from "./MarkdownToolbar";
 import MessageContextMenu, { type ContextMenuItem } from "./MessageContextMenu";
 import SelectionFormatBar, {
@@ -13,6 +16,7 @@ import SelectionFormatBar, {
 } from "./SelectionFormatBar";
 import {
   IconBook,
+  IconCheck,
   IconCode,
   IconCopy,
   IconEdit,
@@ -126,8 +130,6 @@ export default function TopicNotesSheet({
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [editingId, setEditingId] = useState<number | null>(null);
-  const [editDraft, setEditDraft] = useState("");
-  const [savingEdit, setSavingEdit] = useState(false);
   const [rawSourceIds, setRawSourceIds] = useState<Set<number>>(() => new Set());
   const [dragOver, setDragOver] = useState(false);
   const [lightboxSrc, setLightboxSrc] = useState<string | null>(null);
@@ -140,7 +142,7 @@ export default function TopicNotesSheet({
   const composerId = useId();
   const searchId = useId();
   const composerRef = useRef<HTMLTextAreaElement>(null);
-  const editTextareaRef = useRef<HTMLTextAreaElement>(null);
+  const savedDraftBeforeEditRef = useRef<string | null>(null);
   const mdFileInputRef = useRef<HTMLInputElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -197,6 +199,8 @@ export default function TopicNotesSheet({
       }
       if (editingId !== null) {
         setEditingId(null);
+        setDraft(savedDraftBeforeEditRef.current ?? "");
+        savedDraftBeforeEditRef.current = null;
         return;
       }
       if (searchOpen) {
@@ -240,7 +244,13 @@ export default function TopicNotesSheet({
     }
   }, [draft]);
 
+  const editingNote = useMemo(
+    () => (editingId === null ? null : notes.find((n) => n.id === editingId) ?? null),
+    [editingId, notes]
+  );
+
   const showLivePreview =
+    editingNote === null &&
     Boolean(draft.trim()) &&
     ((mdMode && previewDraft) || (hasMarkdownSyntax(draft) && !previewDismissed));
 
@@ -310,8 +320,65 @@ export default function TopicNotesSheet({
     composerRef.current?.focus();
   }
 
+  function startEdit(note: TopicNote) {
+    if (editingId === null) {
+      savedDraftBeforeEditRef.current = draft;
+    }
+    setEditingId(note.id);
+    setDraft(note.content);
+    setPreviewDraft(false);
+    setPreviewDismissed(false);
+    setRawSourceIds((prev) => {
+      if (!prev.has(note.id)) return prev;
+      const next = new Set(prev);
+      next.delete(note.id);
+      return next;
+    });
+    requestAnimationFrame(() => {
+      const el = composerRef.current;
+      if (el) {
+        el.focus();
+        el.setSelectionRange(note.content.length, note.content.length);
+      }
+      document
+        .querySelector('[data-editing-bubble="true"]')
+        ?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    });
+  }
+
+  function cancelEdit() {
+    setEditingId(null);
+    setDraft(savedDraftBeforeEditRef.current ?? "");
+    savedDraftBeforeEditRef.current = null;
+  }
+
   async function handleSend() {
     const content = draft.trim();
+
+    if (editingNote) {
+      if ((!content && !editingNote.image_data) || sending) return;
+      if (content === editingNote.content) {
+        cancelEdit();
+        return;
+      }
+      setSending(true);
+      setError(null);
+      try {
+        const updated = await api.topicNotes.update(editingNote.id, {
+          content,
+          is_markdown: editingNote.is_markdown || hasMarkdownSyntax(content),
+        });
+        setNotes((prev) => prev.map((n) => (n.id === updated.id ? updated : n)));
+        cancelEdit();
+        composerRef.current?.focus();
+      } catch {
+        setError("Не удалось сохранить изменения");
+      } finally {
+        setSending(false);
+      }
+      return;
+    }
+
     if ((!content && !pendingImage) || sending) return;
     setSending(true);
     setError(null);
@@ -373,27 +440,10 @@ export default function TopicNotesSheet({
     }
   }
 
-  async function saveEdit(note: TopicNote) {
-    const trimmed = editDraft.trim();
-    if (!trimmed && !note.image_data) return;
-    if (savingEdit) return;
-    setSavingEdit(true);
-    setError(null);
-    try {
-      const updated = await api.topicNotes.update(note.id, {
-        content: trimmed,
-        is_markdown: note.is_markdown || hasMarkdownSyntax(trimmed),
-      });
-      setNotes((prev) => prev.map((n) => (n.id === updated.id ? updated : n)));
-      setEditingId(null);
-    } catch {
-      setError("Не удалось сохранить изменения");
-    } finally {
-      setSavingEdit(false);
-    }
-  }
-
   async function handleDelete(note: TopicNote) {
+    if (editingId === note.id) {
+      cancelEdit();
+    }
     setNotes((prev) => {
       const next = prev.filter((n) => n.id !== note.id);
       onNotesCountChange?.(topic.id, next.length);
@@ -458,10 +508,7 @@ export default function TopicNotesSheet({
         id: "edit",
         label: "Редактировать",
         icon: <IconEdit size={15} />,
-        onSelect: () => {
-          setEditingId(note.id);
-          setEditDraft(note.content);
-        },
+        onSelect: () => startEdit(note),
       },
     ];
     if (note.content) {
@@ -676,10 +723,11 @@ export default function TopicNotesSheet({
                 const showDateDivider = currKey !== prevKey;
 
                 const isEditing = editingId === note.id;
-                const isMd = note.is_markdown || hasMarkdownSyntax(note.content);
-                const showRaw = rawSourceIds.has(note.id);
+                const displayContent = isEditing ? draft : note.content;
+                const isMd = note.is_markdown || hasMarkdownSyntax(displayContent);
+                const showRaw = !isEditing && rawSourceIds.has(note.id);
                 const isMenuTarget = contextMenu?.note.id === note.id;
-                const urls = note.content ? extractUrls(note.content) : [];
+                const urls = displayContent ? extractUrls(displayContent) : [];
                 const timestamp = formatTime(note.created_at);
 
                 return (
@@ -691,8 +739,9 @@ export default function TopicNotesSheet({
                     ) : null}
 
                     <article
-                      tabIndex={isEditing ? undefined : 0}
-                      className={`chat-bubble ${isMd ? "is-markdown" : ""} ${isMenuTarget ? "is-menu-target" : ""}`}
+                      tabIndex={0}
+                      data-editing-bubble={isEditing ? "true" : undefined}
+                      className={`chat-bubble ${isMd ? "is-markdown" : ""} ${isMenuTarget ? "is-menu-target" : ""} ${isEditing ? "is-editing-target" : ""}`}
                       onContextMenu={(e) => handleBubbleContextMenu(e, note)}
                       onPointerDown={(e) => handleBubblePointerDown(e, note)}
                       onPointerMove={handleBubblePointerMove}
@@ -709,140 +758,92 @@ export default function TopicNotesSheet({
                         }
                       }}
                     >
-                      {isEditing ? (
-                        <div className="chat-edit-wrap">
-                          {editDraft.trim() && hasMarkdownSyntax(editDraft) ? (
-                            <div className="md-live-preview-card">
-                              <div className="md-live-preview-head">
-                                <span>
-                                  Предпросмотр{" "}
-                                  <span className="md-live-preview-hint">
-                                    · клик ставит курсор
-                                  </span>
-                                </span>
-                              </div>
-                              <div
-                                className="md-live-preview-body"
-                                onClick={(e) =>
-                                  jumpToTextareaFromPreviewClick(
-                                    e,
-                                    editDraft,
-                                    editTextareaRef.current
-                                  )
-                                }
-                              >
-                                <MarkdownContent text={editDraft} />
-                              </div>
-                            </div>
-                          ) : null}
-                          <SelectionFormatBar
-                            textareaRef={editTextareaRef}
-                            value={editDraft}
-                            onChange={setEditDraft}
-                          />
-                          <textarea
-                            ref={editTextareaRef}
-                            className="chat-edit-textarea"
-                            aria-label="Редактировать заметку"
-                            rows={Math.min(Math.max(editDraft.split("\n").length, 3), 14)}
-                            value={editDraft}
-                            onChange={(e) => setEditDraft(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
-                                e.preventDefault();
-                                saveEdit(note);
-                              } else if (e.key === "Escape") {
-                                e.stopPropagation();
-                                setEditingId(null);
+                      <div className="chat-bubble-content">
+                        {note.image_data ? (
+                          <button
+                            type="button"
+                            className="chat-image-btn"
+                            onClick={() => setLightboxSrc(note.image_data)}
+                            aria-label="Увеличить скриншот"
+                          >
+                            <img
+                              src={note.image_data}
+                              alt="Скриншот из конспекта"
+                              className="chat-image"
+                              loading="lazy"
+                            />
+                          </button>
+                        ) : null}
+
+                        {displayContent || isEditing ? (
+                          showRaw ? (
+                            <pre className="md-raw-source">
+                              <code>{displayContent}</code>
+                            </pre>
+                          ) : (
+                            <div
+                              className={`chat-bubble-text ${isEditing ? "is-live-edit-preview" : ""}`}
+                              onClick={
+                                isEditing
+                                  ? (e) =>
+                                      jumpToTextareaFromPreviewClick(
+                                        e,
+                                        draft,
+                                        composerRef.current
+                                      )
+                                  : undefined
                               }
-                            }}
-                          />
-                          <div className="chat-edit-actions">
-                            <span className="chat-edit-hint">Ctrl+Enter — сохранить</span>
-                            <div className="chat-edit-btns">
-                              <button
-                                type="button"
-                                className="btn btn-sm"
-                                onClick={() => setEditingId(null)}
-                                disabled={savingEdit}
-                              >
-                                Отмена
-                              </button>
-                              <button
-                                type="button"
-                                className="btn btn-sm btn-primary"
-                                onClick={() => saveEdit(note)}
-                                disabled={(!editDraft.trim() && !note.image_data) || savingEdit}
-                              >
-                                {savingEdit ? "Сохраняем…" : "Сохранить"}
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      ) : (
-                        <>
-                          <div className="chat-bubble-content">
-                            {note.image_data ? (
-                              <button
-                                type="button"
-                                className="chat-image-btn"
-                                onClick={() => setLightboxSrc(note.image_data)}
-                                aria-label="Увеличить скриншот"
-                              >
-                                <img
-                                  src={note.image_data}
-                                  alt="Скриншот из конспекта"
-                                  className="chat-image"
-                                  loading="lazy"
-                                />
-                              </button>
-                            ) : null}
-
-                            {note.content ? (
-                              showRaw ? (
-                                <pre className="md-raw-source">
-                                  <code>{note.content}</code>
-                                </pre>
+                              title={
+                                isEditing
+                                  ? "Нажмите на текст, чтобы поставить курсор в это место"
+                                  : undefined
+                              }
+                            >
+                              {isEditing && !displayContent.trim() ? (
+                                <span className="chat-edit-empty">
+                                  {note.image_data ? "Без подписи…" : "Пустое сообщение…"}
+                                </span>
                               ) : (
-                                <div className="chat-bubble-text">
-                                  <MarkdownContent text={note.content} />
+                                <MarkdownContent text={displayContent} />
+                              )}
+                            </div>
+                          )
+                        ) : null}
+
+                        {!showRaw && urls.length > 0 ? (
+                          <div className="chat-link-cards">
+                            {urls.slice(0, 2).map((url) => (
+                              <a
+                                key={url}
+                                href={url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="chat-link-card"
+                              >
+                                <div className="chat-link-card-body">
+                                  <span className="chat-link-card-host">
+                                    {getHostname(url)}
+                                  </span>
+                                  <span className="chat-link-card-url">{url}</span>
                                 </div>
-                              )
-                            ) : null}
-
-                            {!showRaw && urls.length > 0 ? (
-                              <div className="chat-link-cards">
-                                {urls.slice(0, 2).map((url) => (
-                                  <a
-                                    key={url}
-                                    href={url}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="chat-link-card"
-                                  >
-                                    <div className="chat-link-card-body">
-                                      <span className="chat-link-card-host">
-                                        {getHostname(url)}
-                                      </span>
-                                      <span className="chat-link-card-url">{url}</span>
-                                    </div>
-                                    <IconExternalLink size={14} className="chat-link-card-ico" />
-                                  </a>
-                                ))}
-                              </div>
-                            ) : null}
+                                <IconExternalLink size={14} className="chat-link-card-ico" />
+                              </a>
+                            ))}
                           </div>
+                        ) : null}
+                      </div>
 
-                          <div className="chat-bubble-meta-row">
-                            {isMd ? <span className="task-md-badge">MD</span> : null}
-                            {timestamp ? (
-                              <time className="chat-time" dateTime={note.created_at}>
-                                {timestamp}
-                              </time>
-                            ) : null}
-                          </div>
-                        </>
-                      )}
+                      <div className="chat-bubble-meta-row">
+                        {isEditing ? (
+                          <span className="chat-editing-tag">Редактируется</span>
+                        ) : null}
+                        {isMd ? <span className="task-md-badge">MD</span> : null}
+                        {timestamp ? (
+                          <time className="chat-time" dateTime={note.created_at}>
+                            {timestamp}
+                          </time>
+                        ) : null}
+                      </div>
                     </article>
                   </div>
                 );
@@ -906,6 +907,32 @@ export default function TopicNotesSheet({
                 aria-label="Очистить загруженный файл"
               >
                 <IconX size={13} />
+              </button>
+            </div>
+          ) : null}
+
+          {editingNote ? (
+            <div className="chat-editing-banner" role="status">
+              <div className="chat-editing-banner-ico" aria-hidden="true">
+                <IconEdit size={15} />
+              </div>
+              <div className="chat-editing-banner-body">
+                <span className="chat-editing-banner-title">Редактирование сообщения</span>
+                <span className="chat-editing-banner-preview">
+                  {stripMarkdownForPreview(editingNote.content) ||
+                    editingNote.content ||
+                    "Скриншот"}
+                </span>
+              </div>
+              <button
+                type="button"
+                className="chat-editing-banner-close"
+                onClick={cancelEdit}
+                disabled={sending}
+                aria-label="Отменить редактирование"
+                title="Отменить (Esc)"
+              >
+                <IconX size={15} />
               </button>
             </div>
           ) : null}
@@ -1063,11 +1090,23 @@ export default function TopicNotesSheet({
               type="button"
               className="chat-send-btn"
               onClick={handleSend}
-              disabled={(!draft.trim() && !pendingImage) || sending}
-              aria-label="Отправить в конспект"
-              title={mdMode ? "Отправить (Ctrl+Enter)" : "Отправить (Enter)"}
+              disabled={
+                editingNote
+                  ? (!draft.trim() && !editingNote.image_data) || sending
+                  : (!draft.trim() && !pendingImage) || sending
+              }
+              aria-label={editingNote ? "Сохранить изменения" : "Отправить в конспект"}
+              title={
+                editingNote
+                  ? mdMode
+                    ? "Сохранить (Ctrl+Enter)"
+                    : "Сохранить (Enter)"
+                  : mdMode
+                    ? "Отправить (Ctrl+Enter)"
+                    : "Отправить (Enter)"
+              }
             >
-              <IconSend size={16} />
+              {editingNote ? <IconCheck size={17} strokeWidth={2.4} /> : <IconSend size={16} />}
             </button>
           </div>
         </footer>
