@@ -73,6 +73,7 @@ export interface TopicNoteCreate {
 export interface TopicNoteUpdate {
   content?: string;
   is_markdown?: boolean;
+  image_data?: string | null;
 }
 
 export interface McpConfig {

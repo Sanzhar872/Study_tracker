@@ -51,7 +51,12 @@ def update_topic_note(
     note = crud.topic_note.get_note(db, note_id, current_user.id)
     if note is None:
         raise HTTPException(status_code=404, detail="Note not found")
-    if data.content is not None and not data.content and not note.image_data:
+    fields_set = data.model_fields_set
+    next_content = (
+        data.content if "content" in fields_set and data.content is not None else note.content
+    )
+    next_image = data.image_data if "image_data" in fields_set else note.image_data
+    if not next_content and not next_image:
         raise HTTPException(status_code=400, detail="Note must contain text or an image")
     return crud.topic_note.update_note(db, note, data)
 

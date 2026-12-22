@@ -143,6 +143,7 @@ export default function TopicNotesSheet({
   const searchId = useId();
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const savedDraftBeforeEditRef = useRef<string | null>(null);
+  const savedImageBeforeEditRef = useRef<string | null>(null);
   const mdFileInputRef = useRef<HTMLInputElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -200,7 +201,9 @@ export default function TopicNotesSheet({
       if (editingId !== null) {
         setEditingId(null);
         setDraft(savedDraftBeforeEditRef.current ?? "");
+        setPendingImage(savedImageBeforeEditRef.current ?? null);
         savedDraftBeforeEditRef.current = null;
+        savedImageBeforeEditRef.current = null;
         return;
       }
       if (searchOpen) {
@@ -323,9 +326,11 @@ export default function TopicNotesSheet({
   function startEdit(note: TopicNote) {
     if (editingId === null) {
       savedDraftBeforeEditRef.current = draft;
+      savedImageBeforeEditRef.current = pendingImage;
     }
     setEditingId(note.id);
     setDraft(note.content);
+    setPendingImage(note.image_data ?? null);
     setPreviewDraft(false);
     setPreviewDismissed(false);
     setRawSourceIds((prev) => {
@@ -349,15 +354,18 @@ export default function TopicNotesSheet({
   function cancelEdit() {
     setEditingId(null);
     setDraft(savedDraftBeforeEditRef.current ?? "");
+    setPendingImage(savedImageBeforeEditRef.current ?? null);
     savedDraftBeforeEditRef.current = null;
+    savedImageBeforeEditRef.current = null;
   }
 
   async function handleSend() {
     const content = draft.trim();
 
     if (editingNote) {
-      if ((!content && !editingNote.image_data) || sending) return;
-      if (content === editingNote.content) {
+      if ((!content && !pendingImage) || sending) return;
+      const imageChanged = pendingImage !== (editingNote.image_data ?? null);
+      if (content === editingNote.content && !imageChanged) {
         cancelEdit();
         return;
       }
@@ -367,6 +375,7 @@ export default function TopicNotesSheet({
         const updated = await api.topicNotes.update(editingNote.id, {
           content,
           is_markdown: editingNote.is_markdown || hasMarkdownSyntax(content),
+          ...(imageChanged ? { image_data: pendingImage } : {}),
         });
         setNotes((prev) => prev.map((n) => (n.id === updated.id ? updated : n)));
         cancelEdit();
@@ -724,6 +733,7 @@ export default function TopicNotesSheet({
 
                 const isEditing = editingId === note.id;
                 const displayContent = isEditing ? draft : note.content;
+                const displayImage = isEditing ? pendingImage : note.image_data;
                 const isMd = note.is_markdown || hasMarkdownSyntax(displayContent);
                 const showRaw = !isEditing && rawSourceIds.has(note.id);
                 const isMenuTarget = contextMenu?.note.id === note.id;
@@ -759,15 +769,15 @@ export default function TopicNotesSheet({
                       }}
                     >
                       <div className="chat-bubble-content">
-                        {note.image_data ? (
+                        {displayImage ? (
                           <button
                             type="button"
                             className="chat-image-btn"
-                            onClick={() => setLightboxSrc(note.image_data)}
+                            onClick={() => setLightboxSrc(displayImage)}
                             aria-label="Увеличить скриншот"
                           >
                             <img
-                              src={note.image_data}
+                              src={displayImage}
                               alt="Скриншот из конспекта"
                               className="chat-image"
                               loading="lazy"
@@ -801,7 +811,7 @@ export default function TopicNotesSheet({
                             >
                               {isEditing && !displayContent.trim() ? (
                                 <span className="chat-edit-empty">
-                                  {note.image_data ? "Без подписи…" : "Пустое сообщение…"}
+                                  {displayImage ? "Без подписи…" : "Пустое сообщение…"}
                                 </span>
                               ) : (
                                 <MarkdownContent text={displayContent} />
@@ -877,9 +887,13 @@ export default function TopicNotesSheet({
                 className="chat-pending-thumb"
               />
               <div className="chat-pending-info">
-                <span className="chat-pending-title">Скриншот готов к отправке</span>
+                <span className="chat-pending-title">
+                  {editingNote ? "Скриншот прикреплён к сообщению" : "Скриншот готов к отправке"}
+                </span>
                 <span className="chat-pending-sub">
-                  Можно добавить подпись или нажать «Отправить»
+                  {editingNote
+                    ? "Можно заменить (Ctrl+V / кнопка фото), убрать или сохранить"
+                    : "Можно добавить подпись или нажать «Отправить»"}
                 </span>
               </div>
               <button
@@ -1090,11 +1104,7 @@ export default function TopicNotesSheet({
               type="button"
               className="chat-send-btn"
               onClick={handleSend}
-              disabled={
-                editingNote
-                  ? (!draft.trim() && !editingNote.image_data) || sending
-                  : (!draft.trim() && !pendingImage) || sending
-              }
+              disabled={(!draft.trim() && !pendingImage) || sending}
               aria-label={editingNote ? "Сохранить изменения" : "Отправить в конспект"}
               title={
                 editingNote

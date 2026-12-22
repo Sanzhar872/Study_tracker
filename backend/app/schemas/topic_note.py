@@ -38,12 +38,24 @@ class TopicNoteCreate(BaseModel):
 class TopicNoteUpdate(BaseModel):
     content: str | None = None
     is_markdown: bool | None = None
+    image_data: str | None = None
 
     @field_validator("content")
     @classmethod
     def clean_content(cls, v: str | None) -> str | None:
         if v is not None:
             return v.strip()
+        return v
+
+    @field_validator("image_data")
+    @classmethod
+    def validate_image(cls, v: str | None) -> str | None:
+        if v is None or v == "":
+            return None
+        if len(v) > MAX_IMAGE_DATA_LEN:
+            raise ValueError("image is too large (max ~3 MB)")
+        if not DATA_IMAGE_RE.match(v):
+            raise ValueError("image_data must be a valid base64 image data URL")
         return v
 
 
