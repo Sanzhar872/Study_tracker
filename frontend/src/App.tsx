@@ -48,6 +48,35 @@ function AppContent() {
   const [user, setUser] = useState<User | null>(null);
   const [checkingSession, setCheckingSession] = useState(true);
   const [mcpModalOpen, setMcpModalOpen] = useState(false);
+  const [theme, setTheme] = useState<"light" | "dark">(() => {
+    try {
+      return localStorage.getItem("study_tracker_theme") === "dark" ? "dark" : "light";
+    } catch {
+      return "light";
+    }
+  });
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (theme === "dark") {
+      root.setAttribute("data-theme", "dark");
+    } else {
+      root.removeAttribute("data-theme");
+    }
+    try {
+      localStorage.setItem("study_tracker_theme", theme);
+    } catch {
+      // ignore storage quota errors
+    }
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute("content", theme === "dark" ? "#0F0F12" : "#F4F5F7");
+    }
+  }, [theme]);
+
+  function toggleTheme() {
+    setTheme((prev) => (prev === "light" ? "dark" : "light"));
+  }
 
   const navigate = useCallback((nextPage: Page) => {
     setPage(nextPage);
@@ -136,6 +165,15 @@ function AppContent() {
           </nav>
 
           <div className="topbar-account">
+            <button
+              type="button"
+              className="icon-btn icon-btn--ghost theme-toggle-btn"
+              onClick={toggleTheme}
+              aria-label={theme === "light" ? "Включить тёмную тему" : "Включить светлую тему"}
+              title={theme === "light" ? "Тёмная тема" : "Светлая тема"}
+            >
+              <span aria-hidden="true">{theme === "light" ? "🌙" : "☀️"}</span>
+            </button>
             <button
               type="button"
               className="mcp-nav-btn"
