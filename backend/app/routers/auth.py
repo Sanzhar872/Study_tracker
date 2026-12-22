@@ -1,8 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app import crud
-from app.auth import create_access_token, get_current_user
+from app.auth import create_access_token, create_mcp_token, get_current_user
 from app.database import get_db
 from app.models.user import User
 from app.schemas.user import Token, UserCreate, UserLogin, UserRead
@@ -32,3 +33,20 @@ def login(data: UserLogin, db: Session = Depends(get_db)):
 @router.get("/me", response_model=UserRead)
 def me(current_user: User = Depends(get_current_user)):
     return current_user
+
+
+class McpConfigResponse(BaseModel):
+    token: str
+    mcp_path: str
+    expires_days: int
+
+
+@router.get("/mcp-config", response_model=McpConfigResponse)
+def get_mcp_config(current_user: User = Depends(get_current_user)):
+    expires_days = 365
+    token = create_mcp_token(current_user.id, expires_days=expires_days)
+    return McpConfigResponse(
+        token=token,
+        mcp_path=f"/mcp/{token}",
+        expires_days=expires_days,
+    )
