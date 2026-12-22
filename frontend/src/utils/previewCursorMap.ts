@@ -115,6 +115,27 @@ function buildRawVisibleMap(raw: string): CharPos[] {
       }
     }
 
+    // Typographic arrows rendered by MarkdownContent outside code blocks
+    const arrowRest = raw.slice(i);
+    const biArrow = arrowRest.match(/^<--?>/);
+    if (biArrow) {
+      result.push({ ch: "↔", rawIdx: i });
+      i += biArrow[0].length;
+      continue;
+    }
+    const rightArrow = arrowRest.match(/^--?>/);
+    if (rightArrow) {
+      result.push({ ch: "→", rawIdx: i });
+      i += rightArrow[0].length;
+      continue;
+    }
+    const leftArrow = arrowRest.match(/^<--?/);
+    if (leftArrow) {
+      result.push({ ch: "←", rawIdx: i });
+      i += leftArrow[0].length;
+      continue;
+    }
+
     // Two-char inline formatting delimiters: **, __, ~~, ++, ||
     const two = raw.slice(i, i + 2);
     if (two === "**" || two === "__" || two === "~~" || two === "++" || two === "||") {

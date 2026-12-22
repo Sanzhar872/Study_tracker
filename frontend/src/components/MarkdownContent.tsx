@@ -147,6 +147,13 @@ function Spoiler({ children }: { children: ReactNode }) {
 const INLINE_RE =
   /(\|\|[^|\n]+\|\||\*\*[^*\n]+\*\*|(?<![A-Za-z0-9_])_[^_\n]+_(?![A-Za-z0-9_])|\+\+[^+\n]+\+\+|~~[^~\n]+~~|(?<!\*)\*[^*\n]+\*(?!\*)|`[^`\n]+`|\[[^\]]+\]\(https?:\/\/[^)\s]+\)|https?:\/\/[^\s<>()]+[^\s<>().,!?;:'")\]])/g;
 
+function formatTypography(text: string): string {
+  return text
+    .replace(/<--?>/g, "↔")
+    .replace(/(?<!<)--?>/g, "→")
+    .replace(/<--?(?!>)/g, "←");
+}
+
 function renderInline(text: string): ReactNode[] {
   const nodes: ReactNode[] = [];
   let lastIndex = 0;
@@ -156,7 +163,7 @@ function renderInline(text: string): ReactNode[] {
   for (const match of text.matchAll(INLINE_RE)) {
     const idx = match.index ?? 0;
     if (idx > lastIndex) {
-      nodes.push(text.slice(lastIndex, idx));
+      nodes.push(formatTypography(text.slice(lastIndex, idx)));
     }
     const token = match[0];
 
@@ -220,7 +227,7 @@ function renderInline(text: string): ReactNode[] {
   }
 
   if (lastIndex < text.length) {
-    nodes.push(text.slice(lastIndex));
+    nodes.push(formatTypography(text.slice(lastIndex)));
   }
   return nodes;
 }
